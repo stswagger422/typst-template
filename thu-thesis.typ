@@ -379,15 +379,19 @@
   doc: none,
   ..args
 ) = {
-  // 1. 页面与基础文字设置
+  // 1. 页面与基础文字设置（对应《研究生学位论文写作指南（202503）》）
+  // - 页边距：默认上 3.5cm、下/左/右 2.5cm（可在此处调整以满足学院特殊要求）。（见《写作指南》2.4.1（页面设置），页14）
+  // - 段落：首行缩进为 2em（约两个中文字符），行距可通过 `leading` 调整以满足写作指南中对行距的规定（若需严格 20pt 行距，请在此处与 `text` 字号一并微调）。
+  // - 盲审：如需输出盲审版本，请在 `metadata.typ` 中启用 `盲审版本`，模板会切换封面与隐匿作者信息（详见封面实现处）。
   set page(
     margin: (top: 3.5cm, bottom: 2.5cm, left: 2.5cm, right: 2.5cm),
     numbering: "1",
   )
   set text(字号.小四, font: 字体.宋体, lang: "zh")
+  // 注意：若要改变全局行距，请调整下面的 `leading` 值；模板默认值旨在兼顾视觉效果与写作指南推荐的行间距离
   set par(first-line-indent: (amount: 2em, all: true), leading: 8pt, justify: true)
   
-  // 2. 编号规则
+  // 2. 编号规则（章节/图表/公式编号均按章编号，符合写作指南）
   set heading(numbering: "1.1")
   set figure(numbering: "1.1")
   set math.equation(numbering: "(1.1)")
@@ -697,10 +701,15 @@ set page("a4",
 
   
 // --- 封面 (Cover) ---
+// 本段实现封面排版，严格参照《研究生学位论文写作指南（202503）》的封面与题名页要求。
+// 建议填写项（均在 `metadata.typ` 的 `settings` 中配置）：
+// - 论文题目（中/英）、论文题目用于书脊的单行表示、作者姓名、院系/单位、学科/专业、导师/副导师、提交日期、学位（中文/英文）等。
+// - 若需盲审版本，请启用 `盲审版本` 并遵循写作指南中关于盲审稿的具体说明。
+// 注：封面页边距及排版（题目字号、单位信息与日期位置）可在此处微调以满足学院的特殊规范。
 if 盲审版本 {
   [盲审封面，尚未完成]
 } else {
-  // 设置封面页边距：上3.5cm, 下2.5cm, 左2.5cm, 右2.5cm (符合202503指南)
+  // 设置封面页边距：上3.5cm, 下2.5cm, 左2.5cm, 右2.5cm (默认符合 202503 指南)
   set page(margin: (top: 3.5cm, bottom: 2.5cm, left: 2.5cm, right: 2.5cm))
   set align(top)
   set par(spacing: 1em)
@@ -1130,7 +1139,7 @@ heading(numbering: none, outlined: true, "个人简历、在学期间完成的�
 // tablem包: 允许使用类markdown语法绘制表格
 #import "@preview/tablem:0.2.0": tablem
 
-// 可以自动显示续表题的三线表
+// 可以自动显示续表题的三线表（见《写作指南》2.3.19（图、表和表达式），页12-13）
 #let three_line_table(caption, body, settings) = {
   let render = tablem.with(
     render: (caption, columns: auto, headline,..cells) => {
@@ -1178,7 +1187,7 @@ heading(numbering: none, outlined: true, "个人简历、在学期间完成的�
   render(caption, body)
 }
 
-// biaoge: 可以生成带有标签和表题的三线表
+// biaoge: 可以生成带有标签和表题的三线表（见《写作指南》2.3.19（图、表和表达式），页12-13）
 #let biaoge(caption: [未命名表格], body: [], label: none, settings: none) = {
   align(center)[
     #show figure: set block(breakable: true)

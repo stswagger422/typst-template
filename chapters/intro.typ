@@ -1,8 +1,8 @@
-﻿#import "../thu-thesis.typ": biaoge, chapter_conf, tupian, 字号
-#import "../metadata.typ": settings
+﻿// 导入公共模块和配置
+// 本章节为示例教程，展示如何使用模板编写正文、插图、表格与引用。
+// 参考指南项：正文格式见《写作指南》2.3.9（正文），页8-9；图表编号与题注、三线表与续表见《写作指南》2.3.19（图、表和表达式），页12-13；引用格式与参考文献见《写作指南》第3章（3.4–3.5），页20-21。
+#import "_common.typ":*
 #show: doc => chapter_conf(settings, doc: doc)
-
-// --------------------
 
 #let main = [
   = 简要教程
