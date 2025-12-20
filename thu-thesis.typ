@@ -526,7 +526,7 @@
         h(1em)
       }
       it.body
-      v(hard_below, weak: true)
+      v(hard_below, weak: false)
     },
   )
 }
@@ -573,10 +573,10 @@
     heading_helper(it, 字号.四号, above: 24pt, below: 12pt, leading: 6pt, hard_above: 24pt, hard_below: 6pt)
   } else if it.level == 3 {
     // 三级标题：中四黑体，左对齐，段前12pt，段后6pt
-    heading_helper(it, 字号.中四, above: 12pt, below: 6pt, leading: 7pt)
+    heading_helper(it, 字号.中四, above: 12pt, below: 6pt, leading: 7pt, hard_above: 12pt, hard_below: 6pt)
   } else {
     // 四级及以下标题：小四黑体
-    heading_helper(it, 字号.小四, above: 12pt, below: 6pt)
+    heading_helper(it, 字号.小四, above: 12pt, below: 6pt, leading: 7pt, hard_above: 12pt, hard_below: 6pt)
   }
 }
 
