@@ -23,7 +23,7 @@
 示例：在章节文件（`chapters/intro.typ`）中：
 
 ```typst
-#import "_commen.typ":*
+#import "_common.typ":*
 #show: doc => chapter_conf(settings, doc: doc)
 #let main = [
   = 章节标题

@@ -15,8 +15,10 @@
 
 // 包含各章节内容
 #import "chapters/intro.typ": main as intro
-
 #intro
+
+#import "chapters/chapter1.typ": main as chapter1
+#chapter1
 
 // --- 参考文献 ---
 // 参考文献样式与数据库：参考文献样式由 `settings.参考文献格式` 控制（建议使用 GB/T 7714-2015），文献数据来源为 `ref.bib`。（见《写作指南》第3章（3.4–3.5），页20-21）
