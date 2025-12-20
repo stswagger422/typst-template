@@ -380,11 +380,11 @@
   ..args
 ) = {
   // 1. 页面与基础文字设置（对应《研究生学位论文写作指南（202503）》）
-  // - 页边距：默认上 3.5cm、下/左/右 2.5cm（可在此处调整以满足学院特殊要求）。（见《写作指南》2.4.1（页面设置），页14）
+  // - 页边距：默认上/下/左/右 3cm（可在此处调整以满足学院特殊要求）。（见《写作指南》2.4.1（页面设置），页14）
   // - 段落：首行缩进为 2em（约两个中文字符），行距可通过 `leading` 调整以满足写作指南中对行距的规定（若需严格 20pt 行距，请在此处与 `text` 字号一并微调）。
   // - 盲审：如需输出盲审版本，请在 `metadata.typ` 中启用 `盲审版本`，模板会切换封面与隐匿作者信息（详见封面实现处）。
   set page(
-    margin: (top: 3.5cm, bottom: 2.5cm, left: 2.5cm, right: 2.5cm),
+    margin: (top: 3cm, bottom: 3cm, left: 3cm, right: 3cm),
     numbering: "1",
   )
   set text(字号.小四, font: 字体.宋体, lang: "zh")
@@ -709,8 +709,8 @@ set page("a4",
 if 盲审版本 {
   [盲审封面，尚未完成]
 } else {
-  // 设置封面页边距：上3.5cm, 下2.5cm, 左2.5cm, 右2.5cm (默认符合 202503 指南)
-  set page(margin: (top: 3.5cm, bottom: 2.5cm, left: 2.5cm, right: 2.5cm))
+  // 设置封面页边距：上6cm, 下6cm, 左4cm, 右4cm (默认符合 202503 指南)
+  set page(margin: (top: 6cm, bottom: 6cm, left: 4cm, right: 4cm))
   set align(top)
   set par(spacing: 1em)
   v(5pt)
