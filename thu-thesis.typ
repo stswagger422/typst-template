@@ -45,7 +45,7 @@
   小七: 5pt,
 )
 
-#let lengthceil(len, unit: 字号.小四) = calc.ceil(len / unit) * unit
+// #let lengthceil(len, unit: 字号.小四) = calc.ceil(len / unit) * unit
 #let partcounter = counter("part")
 #let chaptercounter = counter("chapter")
 #let appendixcounter = counter("appendix")
@@ -105,7 +105,7 @@
     if nums.pos().len() == 1 {
       "附录 " + numbering("A.1", ..nums)
     } else {
-      numbering(if brackets { "(A.1)" } else { "A.1" }, ..nums)
+      "附录 " + numbering(if brackets { "(A.1)" } else { "A.1" }, ..nums)
     }
   }
 }
@@ -156,7 +156,7 @@
 
 #let chineseoutline(title: "目　　录", depth: none, indent: false) = {
   heading(title, numbering: none, outlined: false)
-  context{
+  context {
     let it = here()
     let elements = query(heading.where(outlined: true).after(it))
 
@@ -178,7 +178,7 @@
 
       let line = {
         if indent {
-          h(1em * (el.level - 1 ))
+          h(1em * (el.level - 1))
         }
 
         if el.level == 1 {
@@ -188,14 +188,14 @@
         if maybe_number != none {
           //style(styles => {
           //  let width = measure(maybe_number, styles).width
-            box(
-              width: auto,//lengthceil(width),
-              link(el.location(), if el.level == 1 {
-                strong(maybe_number)
-              } else {
-                maybe_number
-              })
-            )
+          box(
+            width: auto, //lengthceil(width),
+            link(el.location(), if el.level == 1 {
+              strong(maybe_number)
+            } else {
+              maybe_number
+            }),
+          )
           //})
         }
 
@@ -205,12 +205,7 @@
           el.body
         })
 
-        // Filler dots
-        // if el.level == 1 {
-        //   box(width: 1fr, h(10pt) + box(width: 1fr) + h(10pt))
-        // } else {
-           box(width: 1fr, h(10pt) + box(width: 1fr, repeat[.]) + h(10pt))
-        // }
+        box(width: 1fr, h(10pt) + box(width: 1fr, repeat[.]) + h(10pt))
 
         // Page number
         let footer = query(selector(<__footer__>).after(el.location()))
@@ -219,7 +214,7 @@
         } else {
           counter(page).at(footer.first().location()).first()
         }
-        
+
         link(el.location(), if el.level == 1 {
           strong(str(page_number))
         } else {
@@ -237,29 +232,34 @@
 
 #let listoffigures(title: "插图清单", kind: image) = {
   heading(title, numbering: none, outlined: true)
-  context{
+  context {
     let it = here()
     let elements = query(figure.where(kind: kind).after(it))
+    set text(字号.小四, font: Win字体.宋体)
     set par(spacing: 12pt)
 
     for el in elements {
       let maybe_number = {
         let el_loc = el.location()
-        if kind == image{
+        if kind == image {
           [图]
-        } else if kind == table{
+        } else if kind == table {
           [表]
         }
-        chinesenumbering(chaptercounter.at(el_loc).first(), counter(figure.where(kind: kind)).at(el_loc).first(), location: el_loc)
+        chinesenumbering(
+          chaptercounter.at(el_loc).first(),
+          counter(figure.where(kind: kind)).at(el_loc).first(),
+          location: el_loc,
+        )
         h(0.5em)
       }
       let line = {
         //style(styles => {
         //let width = measure(maybe_number, styles).width
-          box(
-            width: auto,//lengthceil(width),
-            link(el.location(), maybe_number)
-        //  )}
+        box(
+          width: auto, //lengthceil(width),
+          link(el.location(), maybe_number),
+          //  )}
         )
 
         link(el.location(), el.caption.body)
@@ -295,7 +295,9 @@
       set align(left)
       raw
     },
-    caption: caption, kind: "code", supplement: ""
+    caption: caption,
+    kind: "code",
+    supplement: "",
   )
 }
 
@@ -315,11 +317,12 @@
     content_aligns.push(aligns.at(calc.rem(i, aligns.len())))
   }
 
-  /*return*/ figure(
+  /*return*/
+  figure(
     block(
       width: width,
       grid(
-        columns: (auto),
+        columns: auto,
         row-gutter: 1em,
         line(length: 100%),
         [
@@ -328,11 +331,13 @@
             width: 100% - 1em,
             grid(
               columns: columns,
-              ..headers.zip(aligns).map(it => [
-                #set align(it.last())
-                #strong(it.first())
-              ])
-            )
+              ..headers
+                .zip(aligns)
+                .map(it => [
+                  #set align(it.last())
+                  #strong(it.first())
+                ])
+            ),
           )
         ],
         line(length: 100%),
@@ -343,268 +348,81 @@
             grid(
               columns: columns,
               row-gutter: 1em,
-              ..contents.zip(content_aligns).map(it => [
-                #set align(it.last())
-                #it.first()
-              ])
-            )
+              ..contents
+                .zip(content_aligns)
+                .map(it => [
+                  #set align(it.last())
+                  #it.first()
+                ])
+            ),
           )
         ],
         line(length: 100%),
       ),
     ),
     caption: caption,
-    kind: table
+    kind: table,
   )
 }
 
 #let scatterChars(str, width: none) = {
   set align(left)
-  if width == none{
+  if width == none {
     str
   } else {
     box(
-    width: width,
-    stack(
-      dir: ltr,
-      ..str.clusters().map(x => [#x]).intersperse(1fr),
-    ),
-  )
+      width: width,
+      stack(
+        dir: ltr,
+        ..str.clusters().map(x => [#x]).intersperse(1fr),
+      ),
+    )
   }
 }
 
-#let chapter_conf(
-  字体: Win字体,
-  参考文献格式: "gb-7714-2015-numeric",
-  doc: none,
-  ..args
-) = {
-  // 1. 页面与基础文字设置（对应《研究生学位论文写作指南（202503）》）
-  // - 页边距：默认上/下/左/右 3cm（可在此处调整以满足学院特殊要求）。（见《写作指南》2.4.1（页面设置），页14）
-  // - 段落：首行缩进为 2em（约两个中文字符），行距可通过 `leading` 调整以满足写作指南中对行距的规定（若需严格 20pt 行距，请在此处与 `text` 字号一并微调）。
-  // - 盲审：如需输出盲审版本，请在 `metadata.typ` 中启用 `盲审版本`，模板会切换封面与隐匿作者信息（详见封面实现处）。
-  set page(
-    margin: (top: 3cm, bottom: 3cm, left: 3cm, right: 3cm),
-    numbering: "1",
-  )
+#let apply_base_style(字体, doc) = {
   set text(字号.小四, font: 字体.宋体, lang: "zh")
-  // 注意：若要改变全局行距，请调整下面的 `leading` 值；模板默认值旨在兼顾视觉效果与写作指南推荐的行间距离
-  set par(first-line-indent: (amount: 2em, all: true), leading: 8pt, justify: true)
-  
-  // 2. 编号规则（章节/图表/公式编号均按章编号，符合写作指南）
-  set heading(numbering: "1.1")
-  set figure(numbering: "1.1")
-  set math.equation(numbering: "(1.1)")
-  
-  // 3. 标题样式
-  show heading: it => {
-    set text(font: 字体.黑体, weight: "medium")
-    set par(first-line-indent: 0em)
-    if it.level == 1 {
-      set align(center)
-      set text(字号.三号)
-      v(24pt)
-      if it.numbering != none { counter(heading).display(); h(1em) }
-      it.body
-      v(18pt)
-    } else {
-      let size = if it.level == 2 { 字号.四号 } else { 字号.小四 }
-      set text(size)
-      v(12pt)
-      if it.numbering != none { counter(heading).display(); h(1em) }
-      it.body
-      v(6pt)
-    }
-  }
-
-  // 4. 引用样式 (简化版)
-  show ref: it => {
-    if it.element != none and it.element.func() == math.equation {
-      link(it.element.location(), [式 #numbering(it.element.numbering, ..counter(math.equation).at(it.element.location()))])
-    } else {
-      it
-    }
-  }
-
-  doc
-}
-
-
-#let conf(
-  // --- 字体设置 (Fonts) ---
-  字体: Win字体,
-
-  // --- 论文基本信息 (Basic Info) ---
-  文章类型: "Thesis", // "Thesis" (博士/硕士学位论文) 或 "Dissertation" (本科)
-  作者名: "某某某",
-  作者_英: "Some Guy",
-  论文题目: [清华大学研究生学位论文 Typst 模板],
-  论文题目_书脊: "清华大学研究生学位论文 Typst 模板", // 仅用于书脊，不含换行
-  论文题目_英: "Tsinghua Thesis Typst Template",
-  副标题: "申请清华大学工学博士学位论文",
-  院系: "某某系",
-  英文学位名: "Doctor of Engineering",
-  专业: "某某专业",
-  专业_英: "Some Major",
-  导师: "某某某 教授",
-  导师_英: "Professor Some Prof",
-  副导师: none,
-  副导师_英: none,
-  日期: datetime.today(),
-  关键词: ("Typst", "模板"),
-  关键词_英: ("Typst", "Template"),
-
-  // --- 名单设置 (Lists) ---
-  指导小组名单: (),
-  公开评阅人名单: (),
-  答辩委员会名单: (),
-
-  // --- 格式设置 (Formatting) ---
-  参考文献格式: "gb-7714-2015-numeric", // 推荐使用国标格式
-  文献库: "ref.bib",
-  目录深度: 3,
-  盲审版本: false,
-  插图清单: true,
-  附表清单: true,
-  代码清单: false,
-  右页起章: false,
-
-  // --- 内容注入 (Content Injection) ---
-  others: none, // 包含摘要、致谢等前言后记内容
-  doc: none     // 论文正文内容
-) = {
-
-  let pagebreakToRight = () => {
-    if 右页起章 {
-      skippedstate.update(true)
-      pagebreak(to: "odd", weak: true)
-      skippedstate.update(false)
-    } else {
-      pagebreak(weak: true)
-    }
-  }
-
-set page("a4",
-    header: context {
-      //let currentPage = here().page()
-      let nextFooterLoc = query(selector(<__footer__>).after(here())).first().location()
-      let chaptersBefore = query(selector(heading.where(level:1)).before(nextFooterLoc))
-      let currentChapNumber = chaptercounter.at(nextFooterLoc).first()
-      if chaptersBefore != (){
-        [
-          #set align(center)
-          #set text(字号.五号, font: 字体.宋体)
-          #if currentChapNumber > 0 and chaptersBefore.last().numbering != none {chinesenumbering(currentChapNumber)+h(1em)}
-          #chaptersBefore.last().body
-          #v(-5pt)
-          #line(length: 100%)
-          #v(-18pt)
-        ]
-      }
-    },
-    
-    footer: 
-      context [
-        #set align(center)
-        #set text(字号.五号, font: 字体.宋体)
-        #if query(selector(heading).before(here())) != () [
-          #move(dy:-12pt, context counter(page).display())
-        ]#label("__footer__")
-      ]
+  set par(
+    first-line-indent: (amount: 2em, all: true),
+    justify: true,
+    leading: 8pt, // 12pt字号 + 8pt行间距 = 20pt固定行距 (符合指南要求)
   )
 
-  set text(字号.一号, font: 字体.宋体, lang: "zh")
-  set align(center + horizon)
-  set heading(numbering: chinesenumbering)
-  set figure(
-    numbering: (..nums) => context { let loc = here()
-      if appendixcounter.at(loc).first() < 10 {
-        numbering("1.1", chaptercounter.at(loc).first(), ..nums)
-      } else {
-        numbering("A.1", chaptercounter.at(loc).first(), ..nums)
-      }
-    }
-  )
-  set math.equation(
-    numbering: (..nums) => context { let loc = here()
-      set text(font: 字体.宋体)
-      if appendixcounter.at(loc).first() < 10 {
-        numbering("(1.1)", chaptercounter.at(loc).first(), ..nums)
-      } else {
-        numbering("(A.1)", chaptercounter.at(loc).first(), ..nums)
-      }
-    }
-  )
-  set list(indent: 2em)
-  set enum(indent: 2em)
-
-  //show strong: it => text(font: 字体.黑体, weight: "semibold", it.body)
-  show emph: it => text(font: 字体.楷体, style: "italic", it.body)
-  set par(first-line-indent: (amount: 2em, all: true))
-  show raw: set text(font: 字体.代码)
-
-  // --- 标题样式设置 (Heading Styles) ---
-  show heading: it => {
-    set text(font: 字体.黑体, weight: "medium")
-    set par(first-line-indent: 0em)
-    
-    let showHeading(it, size, above: 0em, below: 0em) = {
-      set text(size)
-      block(
-        above: above, 
-        below: below,
-        {
-          if it.numbering != none {
-            context counter(heading).display()
-            h(1em)
-          }
-          it.body
-        }
+  // 脚注样式
+  // 严格遵循《写作指南》第 9 页要求：
+  // 1. 序号使用 ①...⑩
+  // 2. 脚注处序号为正文（非上标），与内容空半个汉字符
+  // 3. 小五号宋体，单倍行距，悬挂缩进 1.5 字符
+  set footnote(numbering: "①")
+  show footnote.entry: it => {
+    set text(字号.小五, font: 字体.宋体)
+    set par(leading: 5pt, spacing: 0pt, first-line-indent: 0pt, hanging-indent: 1.5em)
+    context {
+      let num = numbering("①", ..counter(footnote).at(it.note.location()))
+      // 使用 grid 实现悬挂缩进 and 间距
+      grid(
+        columns: (1.5em, 1fr),
+        column-gutter: 0em,
+        // 间距已包含在 1.5em 中 (1em 序号 + 0.5em 空格)
+        num, it.note.body,
       )
     }
-    
-    if it.level == 1 {
-      // 一级标题：三号黑体，居中，段前24pt，段后18pt
-      if it.numbering != none {
-        pagebreakToRight()
-      } else {
-        pagebreak()
-      }
-      
-      context { 
-        let loc = here()
-        if it.body.text == "摘　　要" {
-          partcounter.update(10)
-        } else if it.numbering != none and partcounter.at(loc).first() < 20 {
-          partcounter.update(20)
-        } 
-      }
-      
-      if it.numbering != none {
-        chaptercounter.step()
-      }
-      
-      // 重置图表公式计数器
-      footnotecounter.update(())
-      imagecounter.update(())
-      tablecounter.update(())
-      rawcounter.update(())
-      equationcounter.update(())
-
-      set align(center)
-      showHeading(it, 字号.三号, above: 24pt, below: 18pt)
-    } else if it.level == 2 {
-      // 二级标题：四号黑体，左对齐，段前24pt，段后6pt
-      showHeading(it, 字号.四号, above: 24pt, below: 6pt)
-    } else if it.level == 3 {
-      // 三级标题：中四黑体，左对齐，段前12pt，段后6pt
-      showHeading(it, 字号.中四, above: 12pt, below: 6pt)
-    } else {
-      // 四级及以下标题：小四黑体
-      showHeading(it, 字号.小四, above: 12pt, below: 6pt)
-    }
   }
-  
+
+  // 参考文献样式
+  // 严格遵循《写作指南》第 20-21 页要求：
+  // 1. 五号宋体 (10.5pt)
+  // 2. 固定行距 16pt (leading = 16pt - 10.5pt = 5.5pt)
+  // 3. 段前 3pt，段后 0pt
+  // 4. 悬挂缩进 2 字符 (1cm)
+  show bibliography: set text(字号.五号)
+  show bibliography: set par(
+    leading: 5.5pt,
+    spacing: 1em,
+    first-line-indent: 0pt,
+    hanging-indent: 2em,
+  )
+
   show figure: it => [
     #set align(center)
     #if not it.has("kind") {
@@ -613,9 +431,9 @@ set page("a4",
       it.body
       [
         #set text(11pt)
-        #v(-2pt)
+        #v(6pt) // 图题段前 6pt
         #it.caption
-        #v(11pt)
+        #v(12pt) // 图题段后 12pt
       ]
     } else if it.kind == table {
       [
@@ -646,7 +464,12 @@ set page("a4",
         // Handle equations
         link(el_loc, [
           式
-          #chinesenumbering(chaptercounter.at(el_loc).first(), equationcounter.at(el_loc).first(), location: el_loc, brackets: true)
+          #chinesenumbering(
+            chaptercounter.at(el_loc).first(),
+            equationcounter.at(el_loc).first(),
+            location: el_loc,
+            brackets: true,
+          )
         ])
       } else if el.func() == figure {
         // Handle figures
@@ -684,283 +507,471 @@ set page("a4",
     }
   }
 
-  show: show-cn-fakebold
+  show emph: it => text(font: 字体.楷体, style: "italic", it.body)
+  show raw: set text(font: 字体.代码)
 
+  doc
+}
 
-
-  // let fieldvalue(value) = [
-  //   #set align(left)
-  //   #grid(
-  //     rows: (auto, auto),
-  //     row-gutter: 0.2em,
-  //     value,
-  //   )
-  // ]
-
-
-
-  
-// --- 封面 (Cover) ---
-// 本段实现封面排版，严格参照《研究生学位论文写作指南（202503）》的封面与题名页要求。
-// 建议填写项（均在 `metadata.typ` 的 `settings` 中配置）：
-// - 论文题目（中/英）、论文题目用于书脊的单行表示、作者姓名、院系/单位、学科/专业、导师/副导师、提交日期、学位（中文/英文）等。
-// - 若需盲审版本，请启用 `盲审版本` 并遵循写作指南中关于盲审稿的具体说明。
-// 注：封面页边距及排版（题目字号、单位信息与日期位置）可在此处微调以满足学院的特殊规范。
-if 盲审版本 {
-  [盲审封面，尚未完成]
-} else {
-  // 设置封面页边距：上6cm, 下6cm, 左4cm, 右4cm (默认符合 202503 指南)
-  set page(margin: (top: 6cm, bottom: 6cm, left: 4cm, right: 4cm))
-  set align(top)
-  set par(spacing: 1em)
-  v(5pt)
-  text(字号.一号, font: 字体.黑体)[#论文题目]
-
-  v(7pt)
-  text(字号.小二, font: 字体.宋体, tracking: 1pt)[（#副标题）]
-  
-  set text(字号.三号, font: 字体.仿宋)
-
-  set align(bottom)
-  let coverInfoKeyWidth = 5em
-  grid(
-    rows: 12pt,
-    columns: (5em, 2em, auto),
-    row-gutter: 1.2em,
-    scatterChars("培养单位", width: coverInfoKeyWidth), h(0.5em) + "：",
-    scatterChars(院系),
-    
-    scatterChars("学科", width: coverInfoKeyWidth), h(0.5em) + "：",
-    scatterChars(专业),
-    
-    scatterChars("研究生", width: coverInfoKeyWidth), h(0.5em) + "：",
-    scatterChars(作者名, width: 4em),
-    
-    scatterChars("指导教师", width: coverInfoKeyWidth), h(0.5em) + "：",
-    scatterChars(导师, width: 8em),
-
-    if 副导师 != none {
-      grid(
-        rows: 12pt,
-        columns: (5em, 2em, auto),
-        row-gutter: 1.2em,
-        scatterChars("副指导教师", width: coverInfoKeyWidth), h(0.5em) + "：",
-        scatterChars(副导师, width: 8em), 
-      )
-    }
+#let heading_helper(it, size, above: 0pt, below: 0pt, leading: 0pt, hard_above: 0pt, hard_below: 0pt) = {
+  set text(size)
+  set par(leading: leading)
+  block(
+    above: above,
+    below: below,
+    {
+      v(hard_above, weak: true)
+      if it.numbering != none {
+        context counter(heading).display()
+        h(1em)
+      }
+      it.body
+      v(hard_below, weak: true)
+    },
   )
-  
-  v(55pt)
-  text(字号.三号, font: 字体.宋体)[
-    #str(int-to-cn-simple-num(日期.year()) + "年" + chinesenumber(日期.month(), standalone: true) + "月")
-  ]
-  v(15pt)
+}
+
+#let heading_style_handler(it, 字体, is_full_thesis: false, pagebreakToRight: () => {}) = {
+  set text(font: 字体.黑体, weight: "medium")
+  set par(first-line-indent: 0em)
+
+  if it.level == 1 {
+    if is_full_thesis {
+      // 一级标题：三号黑体，居中，段前24pt，段后18pt
+      if it.numbering != none {
+        pagebreakToRight()
+      } else {
+        pagebreak()
+      }
+
+      context {
+        let loc = here()
+        if it.body.text == "摘　　要" {
+          partcounter.update(10)
+        } else if it.numbering != none and partcounter.at(loc).first() < 20 {
+          partcounter.update(20)
+        }
+      }
+
+      if it.numbering != none {
+        chaptercounter.step()
+      }
+
+      // 重置图表公式计数器
+      footnotecounter.update(())
+      imagecounter.update(())
+      tablecounter.update(())
+      rawcounter.update(())
+      equationcounter.update(())
+    }
+
+    set align(center)
+    v(24pt)
+    heading_helper(it, 字号.三号, above: 24pt, below: 18pt, leading: 0pt, hard_above: 24pt, hard_below: 18pt)
+  } else if it.level == 2 {
+    // 二级标题：四号黑体，左对齐，段前24pt，段后6pt
+    heading_helper(it, 字号.四号, above: 24pt, below: 12pt, leading: 6pt, hard_above: 24pt, hard_below: 6pt)
+  } else if it.level == 3 {
+    // 三级标题：中四黑体，左对齐，段前12pt，段后6pt
+    heading_helper(it, 字号.中四, above: 12pt, below: 6pt, leading: 7pt)
+  } else {
+    // 四级及以下标题：小四黑体
+    heading_helper(it, 字号.小四, above: 12pt, below: 6pt)
+  }
+}
+
+#let chapter_conf(
+  字体: Win字体,
+  参考文献格式: "gb-7714-2015-numeric",
+  doc: none,
+  ..args,
+) = {
+  // 1. 页面与基础文字设置（对应《研究生学位论文写作指南（202503）》）
+  // - 页边距：默认上/下/左/右 3cm（可在此处调整以满足学院特殊要求）。（见《写作指南》2.4.1（页面设置），页14）
+  // - 段落：首行缩进为 2em（约两个中文字符），行距可通过 `leading` 调整以满足写作指南中对行距的规定（若需严格 20pt 行距，请在此处与 `text` 字号一并微调）。
+  // - 盲审：如需输出盲审版本，请在 `metadata.typ` 中启用 `盲审版本`，模板会切换封面与隐匿作者信息（详见封面实现处）。
+  set page(
+    margin: 3cm,
+    numbering: "1",
+  )
+
+  show: apply_base_style.with(字体)
+
+  // 2. 编号规则（章节/图表/公式编号均按章编号，符合写作指南）
+  set heading(numbering: "1.1")
+  set figure(numbering: "1.1")
+  set math.equation(numbering: "(1.1)")
+
+  // 3. 标题样式
+  show heading: it => heading_style_handler(it, 字体)
+
+  doc
 }
 
 
-
-
-// 书脊
-pagebreak()
-set align(top + left)
-set text(字号.小四, font: 字体.宋体)
-[
-  #set page(margin: (x: 1cm, y: 5.5cm))
-  //#place(rect( width: 100%,height: 100%,)) //显示页边距
-  #set text(字号.小三, font: 字体.仿宋)
-  #set align(top + left)
-  
-  #let r(c) = if (c.contains(regex("[[:ascii:]]"))) {
-    c
-  } else {
-    rotate(-90deg,c)
-  }
-  
-  #move(dx: 18.45cm,dy: -0.7em,
-  rotate(90deg, origin: (left+bottom))[
-    #set align(left)
-    #stack(
-      dir:ltr,
-      ..论文题目_书脊.clusters().map(
-          c => r(c)
-      )
-    )
-  ])
-  #set align(bottom + right)
-  #move(dx: -0.5cm,dy: 0em,
-  rotate(90deg, origin: (right+bottom))[
-    #set align(left)
-    #box(width: 5em,
-    stack(
-      dir:ltr,
-      ..作者名.clusters().map(
-          c => r(c)
-      ).intersperse(1fr),
-    ))
-  ])
-]
-
-
-
-//英文封面
-
-pagebreak()
-set text(top-edge: "ascender")
-[
-  #set page(margin: (top: 5.5cm, bottom:5cm, x: 3.6cm))
-  //#place(rect( width: 100%,height: 100%,)) //显示页边距
-  #set align(top + center)
-  #[
-    #v(5pt)
-    #set par(spacing: 0.7em)
-    #set text(20pt, font: 字体.黑体)
-    #strong[#论文题目_英]
-  ]
-
-  #set align(bottom)
-  #set text(字号.三号, font: 字体.宋体)
-  #set par(spacing: 1.02em)
-  
-  #文章类型 submitted to
-  
-  *Tsinghua University*
-  
-  in partial fulfillment of the requirement
-  
-  for the degree of
-  
-  #text(font: 字体.黑体)[*#英文学位名*] 
-  
-  in
-  
-  #text(font: 字体.黑体)[*#专业_英*]
-  
-  \
-  
-  #text(font: 字体.黑体)[by]
-
-  #text(font: 字体.黑体)[*#作者_英*]
-  
-  \
-  
-  #text(字号.小三)[
-    #grid(
-      columns: (12em,1em,20em),
-      align: (right,left,left),
-      [#文章类型 Supervisor],":  ",导师_英
-    )
-    
-    #if 副导师_英 != none{
-      grid(
-        columns: (12em,1em,20em),
-        align: (right,left,left),
-        [Associate Supervisor],":  ",副导师_英
-      )
+#let conf(
+  // --- 字体设置 (Fonts) ---
+  字体: Win字体,
+  // --- 论文基本信息 (Basic Info) ---
+  文章类型: "Thesis", // "Thesis" (博士/硕士学位论文) 或 "Dissertation" (本科)
+  作者名: "某某某",
+  作者_英: "Some Guy",
+  论文题目: [清华大学研究生学位论文 Typst 模板],
+  论文题目_书脊: "清华大学研究生学位论文 Typst 模板", // 仅用于书脊，不含换行
+  论文题目_英: "Tsinghua Thesis Typst Template",
+  副标题: "申请清华大学工学博士学位论文",
+  院系: "某某系",
+  英文学位名: "Doctor of Engineering",
+  专业: "某某专业",
+  专业_英: "Some Major",
+  导师: "某某某 教授",
+  导师_英: "Professor Some Prof",
+  副导师: none,
+  副导师_英: none,
+  日期: datetime.today(),
+  关键词: ("Typst", "模板"),
+  关键词_英: ("Typst", "Template"),
+  // --- 名单设置 (Lists) ---
+  指导小组名单: (),
+  公开评阅人名单: (),
+  答辩委员会名单: (),
+  // --- 格式设置 (Formatting) ---
+  参考文献格式: "gb-7714-2015-numeric", // 推荐使用国标格式
+  文献库: "ref.bib",
+  目录深度: 3,
+  盲审版本: false,
+  插图清单: true,
+  附表清单: true,
+  代码清单: false,
+  右页起章: false,
+  // --- 内容注入 (Content Injection) ---
+  others: none, // 包含摘要、致谢等前言后记内容
+  doc: none, // 论文正文内容
+) = {
+  let pagebreakToRight = () => {
+    if 右页起章 {
+      skippedstate.update(true)
+      pagebreak(to: "odd", weak: true)
+      skippedstate.update(false)
+    } else {
+      pagebreak(weak: true)
     }
-  ]
-  #v(25pt)
-  #text(font: 字体.黑体)[*#日期.display("[month repr:long], [year]")*]
-  #v(4pt)
-]
+  }
 
-set page(margin:3cm)
+  set page(
+    "a4",
+    header: context {
+      //let currentPage = here().page()
+      let nextFooterLoc = query(selector(<__footer__>).after(here())).first().location()
+      let chaptersBefore = query(selector(heading.where(level: 1)).before(nextFooterLoc))
+      let currentChapNumber = chaptercounter.at(nextFooterLoc).first()
+      if chaptersBefore != () {
+        [
+          #set align(center)
+          #set text(字号.五号, font: 字体.宋体)
+          #if currentChapNumber > 0 and chaptersBefore.last().numbering != none {
+            chinesenumbering(currentChapNumber) + h(1em)
+          }
+          #chaptersBefore.last().body
+          #v(-5pt)
+          #line(length: 100%)
+          #v(-18pt)
+        ]
+      }
+    },
 
-
-
-// 学位论文指导小组、公开评阅人和答辩委员会名单
-
-pagebreak()
-[
-  //#place(rect(width: 100%,height: 100%,)) //显示页边距
-  #set align(top+center)
-  #set text(字号.小四, font: 字体.宋体)
-  #show strong: it => text(字号.四号, font: 字体.黑体, it.body)
-  #v(26pt)
-  #[#set text(字号.三号, font: 字体.黑体)
-    学位论文指导小组、公开评阅人和答辩委员会名单
-  ]
-  #v(33pt)
-  
-  *指导小组名单*
-  #v(-4pt)
-  #grid(
-    inset: (y: 2pt),
-    columns: (20%, 20%, 60%), row-gutter: 0.6em, align: (center + horizon), ..指导小组名单
+    footer: context [
+      #set align(center)
+      #set text(字号.五号, font: 字体.宋体)
+      #if query(selector(heading).before(here())) != () [
+        #move(dy: -12pt, context counter(page).display())
+      ]#label("__footer__")
+    ],
   )
-  #v(16pt)
 
-  *公开评阅人名单*
-  #v(-4pt)
-  #grid(
-    inset: (y: 2pt),
-    columns: (20%, 20%, 60%), row-gutter: 0.6em, align: (center + horizon), ..公开评阅人名单
+  set text(字号.一号, font: 字体.宋体, lang: "zh")
+  set align(center + horizon)
+  set heading(numbering: chinesenumbering)
+  set figure(
+    numbering: (..nums) => context {
+      let loc = here()
+      if appendixcounter.at(loc).first() < 10 {
+        numbering("1.1", chaptercounter.at(loc).first(), ..nums)
+      } else {
+        numbering("A.1", chaptercounter.at(loc).first(), ..nums)
+      }
+    },
   )
-  #v(16pt)
+  set math.equation(
+    numbering: (..nums) => context {
+      let loc = here()
+      set text(font: 字体.宋体)
+      if appendixcounter.at(loc).first() < 10 {
+        numbering("(1.1)", chaptercounter.at(loc).first(), ..nums)
+      } else {
+        numbering("(A.1)", chaptercounter.at(loc).first(), ..nums)
+      }
+    },
+  )
+  set list(indent: 2em)
+  set enum(indent: 2em)
 
+  show: apply_base_style.with(字体)
 
-  *答辩委员会名单*
-  #v(-4pt)
-  #grid(
-    inset: (y: 2pt),
-    columns: (20%, 20%, 20%, 40%), rows: auto, row-gutter: 0.6em, align: (center + horizon), ..答辩委员会名单
+  // --- 标题样式设置 (Heading Styles) ---
+  show heading: it => heading_style_handler(it, 字体, is_full_thesis: true, pagebreakToRight: pagebreakToRight)
+
+  // --- 封面 (Cover) ---
+  // 本段实现封面排版，严格参照《研究生学位论文写作指南（202503）》的封面与题名页要求。
+  // 建议填写项（均在 `metadata.typ` 的 `settings` 中配置）：
+  // - 论文题目（中/英）、论文题目用于书脊的单行表示、作者姓名、院系/单位、学科/专业、导师/副导师、提交日期、学位（中文/英文）等。
+  // - 若需盲审版本，请启用 `盲审版本` 并遵循写作指南中关于盲审稿的具体说明。
+  // 注：封面页边距及排版（题目字号、单位信息与日期位置）可在此处微调以满足学院的特殊规范。
+  if 盲审版本 {
+    [盲审封面，尚未完成]
+  } else {
+    // 设置封面页边距：上6cm, 下6cm, 左4cm, 右4cm (默认符合 202503 指南)
+    set page(margin: (top: 6cm, bottom: 6cm, left: 4cm, right: 4cm))
+    set align(top)
+    set par(spacing: 1em)
+    v(5pt)
+    text(字号.一号, font: 字体.黑体)[#论文题目]
+
+    v(7pt)
+    text(字号.小二, font: 字体.宋体, tracking: 1pt)[（#副标题）]
+
+    set text(字号.三号, font: 字体.仿宋)
+
+    set align(bottom)
+    let coverInfoKeyWidth = 5em
+    grid(
+      rows: 12pt,
+      columns: (5em, 2em, auto),
+      row-gutter: 1.2em,
+      scatterChars("培养单位", width: coverInfoKeyWidth), h(0.5em) + "：", scatterChars(院系),
+
+      scatterChars("学科", width: coverInfoKeyWidth), h(0.5em) + "：", scatterChars(专业),
+
+      scatterChars("研究生", width: coverInfoKeyWidth), h(0.5em) + "：", scatterChars(作者名, width: 4em),
+
+      scatterChars("指导教师", width: coverInfoKeyWidth), h(0.5em) + "：", scatterChars(导师, width: 8em),
+
+      if 副导师 != none {
+        grid(
+          rows: 12pt,
+          columns: (5em, 2em, auto),
+          row-gutter: 1.2em,
+          scatterChars("副指导教师", width: coverInfoKeyWidth), h(0.5em) + "：", scatterChars(副导师, width: 8em),
+        )
+      },
     )
-]
+
+    v(55pt)
+    text(字号.三号, font: 字体.宋体)[
+      #str(int-to-cn-simple-num(日期.year()) + "年" + chinesenumber(日期.month(), standalone: true) + "月")
+    ]
+    v(15pt)
+  }
 
 
+  // 书脊
+  pagebreak()
+  set align(top + left)
+  set text(字号.小四, font: 字体.宋体)
+  [
+    #set page(margin: (x: 1cm, y: 5.5cm))
+    //#place(rect( width: 100%,height: 100%,)) //显示页边距
+    #set text(字号.小三, font: 字体.仿宋)
+    #set align(top + left)
 
-// 关于学位论文使用授权的说明
-set par(justify: true)
-pagebreak()
-[
-  #set align(left + top)
-  //#show heading: set text(字号.二号, font: 字体.黑体)
-  //#heading(numbering: none, outlined: false, [关于学位论文使用授权的说明])
-  #[
-    #set align(center)
-    #v(39pt)
-    #text(字号.二号, font: 字体.黑体)[关于学位论文使用授权的说明]
-    #v(25pt)
+    #let r(c) = if (c.contains(regex("[[:ascii:]]"))) {
+      c
+    } else {
+      rotate(-90deg, c)
+    }
+
+    #move(dx: 18.45cm, dy: -0.7em, rotate(90deg, origin: (left + bottom))[
+      #set align(left)
+      #stack(
+        dir: ltr,
+        ..论文题目_书脊
+          .clusters()
+          .map(
+            c => r(c),
+          ),
+      )
+    ])
+    #set align(bottom + right)
+    #move(dx: -0.5cm, dy: 0em, rotate(90deg, origin: (right + bottom))[
+      #set align(left)
+      #set text(字号.小四, font: 字体.宋体)
+      #box(width: 5em, stack(
+        dir: ltr,
+        ..作者名
+          .clusters()
+          .map(
+            c => r(c),
+          )
+          .intersperse(1fr),
+      ))
+    ])
   ]
-  
-  #set text(字号.四号)
-  #set par(justify: true, leading: 1em, spacing: 14pt)
-  
-  #others.授权
-  
-  #v(23pt)
-  #set text(字号.小四)
-  #h(32pt) 作者签名：\_\_\_\_\_\_\_\_\_\_\_\_　　　　导师签名：\_\_\_\_\_\_\_\_\_\_\_\_
-  #v(16pt)
-  #h(32pt) 日　　期：\_\_\_\_\_\_\_\_\_\_\_\_　　　　日　　期：\_\_\_\_\_\_\_\_\_\_\_\_
-]
-  
 
 
-// 中文摘要
-  
+  //英文封面
+
+  pagebreak()
+  set text(top-edge: "ascender")
+  [
+    #set page(margin: (top: 5.5cm, bottom: 5cm, x: 3.6cm))
+    //#place(rect( width: 100%,height: 100%,)) //显示页边距
+    #set align(top + center)
+    #[
+      #v(5pt)
+      #set par(spacing: 0.7em)
+      #set text(20pt, font: 字体.黑体)
+      #strong[#论文题目_英]
+    ]
+
+    #set align(bottom)
+    #set text(字号.三号, font: 字体.宋体)
+    #set par(spacing: 1.02em)
+
+    #文章类型 submitted to
+
+    *Tsinghua University*
+
+    in partial fulfillment of the requirement
+
+    for the degree of
+
+    #text(font: 字体.黑体)[*#英文学位名*]
+
+    in
+
+    #text(font: 字体.黑体)[*#专业_英*]
+
+    \
+
+    #text(font: 字体.黑体)[by]
+
+    #text(font: 字体.黑体)[*#作者_英*]
+
+    \
+
+    #text(字号.小三)[
+      #grid(
+        columns: (12em, 1em, 20em),
+        align: (right, left, left),
+        [#文章类型 Supervisor], ":  ", 导师_英,
+      )
+
+      #if 副导师_英 != none {
+        grid(
+          columns: (12em, 1em, 20em),
+          align: (right, left, left),
+          [Associate Supervisor], ":  ", 副导师_英,
+        )
+      }
+    ]
+    #v(25pt)
+    #text(font: 字体.黑体)[*#日期.display("[month repr:long], [year]")*]
+    #v(4pt)
+  ]
+
+  set page(margin: 3cm)
+
+
+  // 学位论文指导小组、公开评阅人和答辩委员会名单
+
+  pagebreak()
+  [
+    //#place(rect(width: 100%,height: 100%,)) //显示页边距
+    #set align(top + center)
+    #set text(字号.小四, font: 字体.宋体)
+    #show strong: it => text(字号.四号, font: 字体.黑体, it.body)
+    #v(26pt)
+    #[#set text(字号.三号, font: 字体.黑体)
+      学位论文指导小组、公开评阅人和答辩委员会名单
+    ]
+    #v(33pt)
+
+    *指导小组名单*
+    #v(-4pt)
+    #grid(
+      inset: (y: 2pt),
+      columns: (20%, 20%, 60%), row-gutter: 0.6em, align: (center + horizon), ..指导小组名单
+    )
+    #v(16pt)
+
+    *公开评阅人名单*
+    #v(-4pt)
+    #grid(
+      inset: (y: 2pt),
+      columns: (20%, 20%, 60%), row-gutter: 0.6em, align: (center + horizon), ..公开评阅人名单
+    )
+    #v(16pt)
+
+
+    *答辩委员会名单*
+    #v(-4pt)
+    #grid(
+      inset: (y: 2pt),
+      columns: (20%, 20%, 20%, 40%), rows: auto, row-gutter: 0.6em, align: (center + horizon), ..答辩委员会名单
+    )
+  ]
+
+
+  // 关于学位论文使用授权的说明
+  set par(justify: true)
+  pagebreak()
+  [
+    #set align(left + top)
+    //#show heading: set text(字号.二号, font: 字体.黑体)
+    //#heading(numbering: none, outlined: false, [关于学位论文使用授权的说明])
+    #[
+      #set align(center)
+      #v(39pt)
+      #text(字号.二号, font: 字体.黑体)[关于学位论文使用授权的说明]
+      #v(25pt)
+    ]
+
+    #set text(字号.四号)
+    #set par(justify: true, leading: 1em, spacing: 14pt)
+
+    #others.授权
+
+    #v(23pt)
+    #set text(字号.小四)
+    #h(32pt) 作者签名：\_\_\_\_\_\_\_\_\_\_\_\_　　　　导师签名：\_\_\_\_\_\_\_\_\_\_\_\_
+    #v(16pt)
+    #h(32pt) 日　　期：\_\_\_\_\_\_\_\_\_\_\_\_　　　　日　　期：\_\_\_\_\_\_\_\_\_\_\_\_
+  ]
+
+
+  // 中文摘要
+
   set page(numbering: "I")
   counter(page).update(1)
   set par(leading: 10pt, spacing: 10pt)
-  
+
   heading(numbering: none, outlined: true, "摘　　要")
-  
+
   others.摘要
-  
+
   set par(first-line-indent: 0em)
   linebreak()
   text(font: 字体.黑体)[关键词：]
   关键词.join("；")
 
 
-
-
   // English abstract
 
   heading(numbering: none, outlined: true, "Abstract")
 
-  set par(first-line-indent: (amount: 2em,all: true),justify: true)
+  set par(first-line-indent: (amount: 2em, all: true), justify: true)
 
-  
+
   others.摘要_英
 
   linebreak()
@@ -970,160 +981,179 @@ pagebreak()
   关键词_英.join("; ")
 
 
-  
-// 目录
+  // 目录
 
-show outline.entry.where(level: 1):it=> context {
-  set par(spacing: 15pt)
-  set text(字号.小四, font: 字体.黑体)
-  //it.prefix()
-  let loc = it.element.location()
-  let actual_loc=query(selector(<__footer__>).after(loc)).first().location()
-  let chap = counter("chapter").at(actual_loc).last()
-  if chap > 0 and it.element.numbering != none{
-    chinesenumbering(chap,location: loc)+h(1em)
+  show outline.entry.where(level: 1): it => context {
+    set par(spacing: 15pt)
+    set text(字号.小四, font: 字体.黑体)
+    // it.prefix()
+    let loc = it.element.location()
+    let actual_loc = query(selector(<__footer__>).after(loc)).first().location()
+    let chap = counter("chapter").at(actual_loc).last()
+    if chap > 0 and it.element.numbering != none {
+      chinesenumbering(chap, location: loc) + h(1em)
+    }
+
+    it.body()
+    set text(font: 字体.宋体)
+    box(width: 1fr, it.fill)
+    it.page()
+    parbreak()
   }
-  
-  it.body()
-  set text(font: 字体.宋体)
-  box(width: 1fr, it.fill)
-  it.page()
-  parbreak();
-}
-show outline.entry.where(level:2): set block(above: 0.8em)
-show outline.entry.where(level:3): set block(above: 0.8em)
-
-outline(
-  title: "目　　录",
-  depth: 目录深度,
-  indent: 1em,
-)
-
-
-
-// 图表清单
-
-show outline.entry.where(level: 1):it=>{
-  box({
-    [
-      #set text(字号.小四, font: 字体.宋体)
-      #it.prefix()
-      #it.body()
-      #set text(font: 字体.宋体)
-      #box(width: 1fr, it.fill)
-      #it.page()
-    ]
-  })
-} 
-
-
-if 插图清单 {
-   listoffigures(title: "插图清单", kind: image)
-  // outline(
-  //   title: "插图清单",
-  //   target: figure.where(kind: image),
-  // )
-
-}
-
-
-if 附表清单 {
-
-  listoffigures(title: "附表清单", kind: table)
-}
-
-
-if 代码清单 {
-
-  listoffigures(title: "代        码", kind: "code")
-}
-
-
-
-// 符号和缩略语说明
-
-heading(numbering: none, outlined: true, "符号和缩略语说明")
-show terms.item: it=>{
-  grid(
-    columns: (8em, auto),
-
-    it.term,
-    it.description,
-  )
-}
-
-others.符号和缩略语
-
-pagebreak(weak: false)
-
-
-// --- 正文内容 (Main Body) ---
-  
-set align(left + top)
-set par(
-  first-line-indent: (amount: 2em, all: true),
-  justify: true,
-  leading: 8pt, // 12pt字号 + 8pt行间距 = 20pt固定行距 (符合指南要求)
-)
-set text(字号.小四, font: 字体.宋体)
-set page(
-  margin: (top: 3.5cm, bottom: 2.5cm, left: 2.5cm, right: 2.5cm), // 标准页边距
-  numbering: "1",
-)
-counter(page).update(1)
-
-doc
-
-// 附录
-
-appendix()
-pagebreak()
-others.附录
-
-// 致谢
-
-heading(numbering: none, outlined: true, "致　　谢")
-others.致谢
-
-// 声明
-
-heading(numbering: none, outlined: true, "声　　明")
-[
-  #others.声明
-  #v(3em)
-  #set align(right)
-  签　名：\_\_\_\_\_\_\_\_\_\_\_\_　日　期：\_\_\_\_\_\_\_\_\_\_\_\_
-]
-
-
-
-// 简历、成果
-
-heading(numbering: none, outlined: true, "个人简历、在学期间完成的相关学术成果")
-{
-  set heading(outlined: false)
-  show heading.where(level: 2): it=>{
-    
-    set align(center)
-    set text(字号.四号, font:字体.黑体, weight: "medium")
-    v(24pt)
-    it.body
-    v(6pt)
-  }
-  show heading.where(level: 3): it=>{
-    
-    set par(first-line-indent: 0em)
+  show outline.entry.where(level: 2): it => context {
+    set block(above: 0.8em)
+    set text(字号.小四, font: 字体.宋体)
     set align(left)
-    set text(字号.小四, font:字体.黑体, weight: "medium")
-    v(24pt)
-    it.body
+    h(1em)
+    if it.element.numbering != none {
+      it.prefix()
+      h(1em)
+    }
+    it.body()
+    set text(font: 字体.宋体)
+    box(width: 1fr, it.fill)
+    it.page()
+    parbreak()
   }
-  set enum(
-    numbering: "[1]",
-    indent: 0em,
-    body-indent: 1em,
-    number-align: start + top
+
+  show outline.entry.where(level: 3): it => context {
+    set block(above: 0.8em)
+    set text(字号.小四, font: 字体.宋体)
+    set align(left)
+    h(2em)
+    if it.element.numbering != none {
+      it.prefix()
+      h(1em)
+    }
+    it.body()
+    set text(font: 字体.宋体)
+    box(width: 1fr, it.fill)
+    it.page()
+    parbreak()
+  }
+
+  outline(
+    title: "目　　录",
+    depth: 目录深度,
+    indent: 1em,
   )
+
+
+  // 图表清单
+
+  show outline.entry.where(level: 1): it => {
+    box({
+      [
+        #set text(字号.小四, font: 字体.宋体)
+        #it.prefix()
+        #it.body()
+        #set text(font: 字体.宋体)
+        #box(width: 1fr, it.fill)
+        #it.page()
+      ]
+    })
+  }
+
+
+  if 插图清单 {
+    listoffigures(title: "插图清单", kind: image)
+    // outline(
+    //   title: "插图清单",
+    //   target: figure.where(kind: image),
+    // )
+  }
+
+
+  if 附表清单 {
+    listoffigures(title: "附表清单", kind: table)
+  }
+
+
+  if 代码清单 {
+    listoffigures(title: "代        码", kind: "code")
+  }
+
+
+  // 符号和缩略语说明
+
+  heading(numbering: none, outlined: true, "符号和缩略语说明")
+  show terms.item: it => {
+    grid(
+      columns: (8em, auto),
+
+      it.term, it.description,
+    )
+  }
+
+  others.符号和缩略语
+
+  pagebreak(weak: false)
+
+
+  // --- 正文内容 (Main Body) ---
+
+  set align(left + top)
+  set par(
+    first-line-indent: (amount: 2em, all: true),
+    justify: true,
+    leading: 8pt, // 12pt字号 + 8pt行间距 = 20pt固定行距 (符合指南要求)
+  )
+  set text(字号.小四, font: 字体.宋体)
+  set page(
+    margin: 3cm, // 标准页边距 (符合指南 2.4.1 要求)
+    numbering: "1",
+  )
+  counter(page).update(1)
+
+  doc
+
+  // 附录
+
+  appendix()
+  pagebreak()
+  others.附录
+
+  // 致谢
+
+  heading(numbering: none, outlined: true, "致　　谢")
+  others.致谢
+
+  // 声明
+
+  heading(numbering: none, outlined: true, "声　　明")
+  [
+    #others.声明
+    #v(3em)
+    #set align(right)
+    签　名：\_\_\_\_\_\_\_\_\_\_\_\_　日　期：\_\_\_\_\_\_\_\_\_\_\_\_
+  ]
+
+
+  // 简历、成果
+
+  heading(numbering: none, outlined: true, "个人简历、在学期间完成的相关学术成果")
+  {
+    set heading(outlined: false)
+    show heading.where(level: 2): it => {
+      set align(center)
+      set text(字号.四号, font: 字体.黑体, weight: "medium")
+      v(24pt)
+      it.body
+      v(6pt)
+    }
+    show heading.where(level: 3): it => {
+      set par(first-line-indent: 0em)
+      set align(left)
+      set text(字号.小四, font: 字体.黑体, weight: "medium")
+      v(24pt)
+      it.body
+    }
+    set enum(
+      numbering: "[1]",
+      indent: 0em,
+      body-indent: 1em,
+      number-align: start + top,
+    )
     others.简历和成果
 
     // 指导教师评语
@@ -1142,9 +1172,9 @@ heading(numbering: none, outlined: true, "个人简历、在学期间完成的�
 // 可以自动显示续表题的三线表（见《写作指南》2.3.19（图、表和表达式），页12-13）
 #let three_line_table(caption, body, settings) = {
   let render = tablem.with(
-    render: (caption, columns: auto, headline,..cells) => {
+    render: (caption, columns: auto, headline, ..cells) => {
       [
-        #let firstHeader = state("fh",true)//标记是否是第一个表头的状态
+        #let firstHeader = state("fh", true)//标记是否是第一个表头的状态
         #table(
           columns: columns,
           column-gutter: 1.5em,
@@ -1158,31 +1188,34 @@ heading(numbering: none, outlined: true, "个人简历、在学期间完成的�
           table.hline(y: 2, stroke: 1pt),
           table.header(
             // 自动“续表”的实现方式
-            table.cell(colspan: columns,[
+            table.cell(colspan: columns, [
               #set text(11pt)
-              #context{
-                if firstHeader.get(){
+              #v(12pt) // 表题段前 12pt
+              #context {
+                if firstHeader.get() {
                   [表]
                   firstHeader.update(false)
-                }else{
+                } else {
                   [续表]
                 }
-                let loc = query(selector(figure.where(kind:table)).before(here())).last().location()
-                chinesenumbering(counter("chapter").at(loc).first(),
-                counter(figure.where(kind: table)).at(loc).first()) //手动生成表的编号
+                let loc = query(selector(figure.where(kind: table)).before(here())).last().location()
+                chinesenumbering(
+                  counter("chapter").at(loc).first(),
+                  counter(figure.where(kind: table)).at(loc).first(),
+                ) //手动生成表的编号
               }
               ~~
               #caption //表题本体
-              #v(3pt)
+              #v(6pt) // 表题段后 6pt
             ]),
-            ..headline.children //表头
+            ..headline.children, //表头
           ),
           ..cells, //表格的其余部分
           table.hline(stroke: 1.5pt),
         )
         #firstHeader.update(true)
       ]
-    }
+    },
   )
   render(caption, body)
 }
@@ -1198,14 +1231,14 @@ heading(numbering: none, outlined: true, "个人简历、在学期间完成的�
   ]
 }
 
-#let tupian(body: none, width:70%, caption: [未命名图片], legend: none, label: none, settings: none)={  
+#let tupian(body: none, width: 70%, caption: [未命名图片], legend: none, label: none, settings: none) = {
   align(center)[
     #block(breakable: false)[
       #figure(
-      image(body, width: width),
-      caption: caption
+        image(body, width: width),
+        caption: caption,
       ) #label
-      #if legend != none{
+      #if legend != none {
         v(-12pt)
         set align(left)
         set par(justify: true)

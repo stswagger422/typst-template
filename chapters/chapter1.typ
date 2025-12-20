@@ -1,7 +1,7 @@
 #import "_common.typ":*
 #show: doc => chapter_conf(settings, doc: doc)
 #let main = [
-  = 第一章 标题示例
+  = 标题示例
 
   正文内容...
 
