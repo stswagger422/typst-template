@@ -60,6 +60,8 @@
   counter(heading).update(0)
 }
 #let skippedstate = state("skipped", false)
+// 记录正文部分逻辑页码与物理页码奇偶是否一致
+#let mainpageparity = state("main-parity", true)
 
 #let chinesenumber(num, standalone: false) = if num < 11 {
   ("零", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十").at(num)
@@ -381,7 +383,13 @@
 }
 
 #let apply_base_style(字体, doc) = {
-  set text(字号.小四, font: 字体.宋体, lang: "zh")
+  set text(
+    字号.小四,
+    font: 字体.宋体,
+    lang: "zh",
+    // top-edge: "ascender",
+    // bottom-edge: "descender",
+  )
   set par(
     first-line-indent: (amount: 2em, all: true),
     justify: true,
@@ -418,7 +426,7 @@
   show bibliography: set text(字号.五号)
   show bibliography: set par(
     leading: 5.5pt,
-    spacing: 1em,
+    spacing: 8pt,
     first-line-indent: 0pt,
     hanging-indent: 2em,
   )
@@ -514,7 +522,10 @@
 }
 
 #let heading_helper(it, size, above: 0pt, below: 0pt, leading: 0pt, hard_above: 0pt, hard_below: 0pt) = {
-  set text(size)
+  set text(size,
+  // top-edge: "ascender",
+  bottom-edge: "descender"
+  )
   set par(leading: leading)
   block(
     above: above,
@@ -584,12 +595,12 @@
   字体: Win字体,
   参考文献格式: "gb-7714-2015-numeric",
   doc: none,
+  右页起章: false,
   ..args,
 ) = {
   // 1. 页面与基础文字设置（对应《研究生学位论文写作指南（202503）》）
   // - 页边距：默认上/下/左/右 3cm（可在此处调整以满足学院特殊要求）。（见《写作指南》2.4.1（页面设置），页14）
   // - 段落：首行缩进为 2em（约两个中文字符），行距可通过 `leading` 调整以满足写作指南中对行距的规定（若需严格 20pt 行距，请在此处与 `text` 字号一并微调）。
-  // - 盲审：如需输出盲审版本，请在 `metadata.typ` 中启用 `盲审版本`，模板会切换封面与隐匿作者信息（详见封面实现处）。
   set page(
     margin: 3cm,
     numbering: "1",
@@ -597,13 +608,22 @@
 
   show: apply_base_style.with(字体)
 
+  // 右页起章控制：用于独立章节文件或嵌入整篇论文时，保证一级标题从右页开始
+  let pagebreakToRight = () => {
+    if 右页起章 {
+      pagebreak(to: "odd", weak: true)
+    } else {
+      pagebreak(weak: true)
+    }
+  }
+
   // 2. 编号规则（章节/图表/公式编号均按章编号，符合写作指南）
   set heading(numbering: "1.1")
   set figure(numbering: "1.1")
   set math.equation(numbering: "(1.1)")
 
-  // 3. 标题样式
-  show heading: it => heading_style_handler(it, 字体)
+  // 3. 标题样式（视作完整论文环境，启用按章重置计数与右页起章）
+  show heading: it => heading_style_handler(it, 字体, is_full_thesis: true, pagebreakToRight: pagebreakToRight)
 
   doc
 }
@@ -643,30 +663,35 @@
   插图清单: true,
   附表清单: true,
   代码清单: false,
-  右页起章: false,
+  右页起章: true,
   // --- 内容注入 (Content Injection) ---
   others: none, // 包含摘要、致谢等前言后记内容
   doc: none, // 论文正文内容
 ) = {
-  let pagebreakToRight = () => {
-    if 右页起章 {
-      skippedstate.update(true)
-      pagebreak(to: "odd", weak: true)
-      skippedstate.update(false)
-    } else {
+  let pagebreakToRight = () => context {
+    if not 右页起章 {
       pagebreak(weak: true)
+    } else {
+      // 根据正文页码（counter(page)）与物理页码奇偶关系，
+      // 选择合适的物理奇偶页作为“正文奇数页”。
+      let same = mainpageparity.get()
+      let target = if same { "odd" } else { "even" }
+      skippedstate.update(true)
+      pagebreak(to: target, weak: true)
+      skippedstate.update(false)
     }
   }
 
   set page(
     "a4",
+    margin: 3cm,
     header: context {
       //let currentPage = here().page()
       let nextFooterLoc = query(selector(<__footer__>).after(here())).first().location()
       let chaptersBefore = query(selector(heading.where(level: 1)).before(nextFooterLoc))
       let currentChapNumber = chaptercounter.at(nextFooterLoc).first()
       if chaptersBefore != () {
-        [
+        move(dy: -0.5cm, [
           #set align(center)
           #set text(字号.五号, font: 字体.宋体)
           #if currentChapNumber > 0 and chaptersBefore.last().numbering != none {
@@ -676,7 +701,7 @@
           #v(-5pt)
           #line(length: 100%)
           #v(-18pt)
-        ]
+        ])
       }
     },
 
@@ -684,7 +709,9 @@
       #set align(center)
       #set text(字号.五号, font: 字体.宋体)
       #if query(selector(heading).before(here())) != () [
-        #move(dy: -12pt, context counter(page).display())
+        #move(dy: 0cm, [
+          #move(dy: -12pt, context counter(page).display())
+        ])
       ]#label("__footer__")
     ],
   )
@@ -1103,6 +1130,12 @@
     margin: 3cm, // 标准页边距 (符合指南 2.4.1 要求)
     numbering: "1",
   )
+  // 记录正文起始处物理页与逻辑页(counter(page))的奇偶是否一致
+  context {
+    let phys = here().page()
+    let logical = counter(page).at(here()).first()
+    mainpageparity.update(calc.rem(phys, 2) == calc.rem(logical, 2))
+  }
   counter(page).update(1)
 
   doc

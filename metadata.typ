@@ -73,7 +73,7 @@
   插图清单: true,
   附表清单: true,
   代码清单: false,
-  右页起章: false,
+  右页起章: true,
 )
 
 // --- 论文前言、后记及其他非正文内容 (Frontmatter & Backmatter) ---
