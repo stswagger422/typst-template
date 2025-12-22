@@ -765,7 +765,7 @@
     text(字号.一号, font: 字体.黑体)[#论文题目]
 
     v(7pt)
-    text(字号.小二, font: 字体.宋体, tracking: 1pt)[（#副标题）]
+    text(字号.三号, font: 字体.宋体, tracking: 1pt)[（#副标题）]
 
     set text(字号.三号, font: 字体.仿宋)
 
