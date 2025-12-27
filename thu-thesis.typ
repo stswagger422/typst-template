@@ -555,14 +555,14 @@
         pagebreak()
       }
 
-      context {
-        let loc = here()
-        if it.body.text == "摘　　要" {
-          partcounter.update(10)
-        } else if it.numbering != none and partcounter.at(loc).first() < 20 {
-          partcounter.update(20)
-        }
-      }
+      // context {
+      //   let loc = here()
+      //   if it.body.text == "摘　　要" {
+      //     partcounter.update(10)
+      //   } else if it.numbering != none and partcounter.at(loc).first() < 20 {
+      //     partcounter.update(20)
+      //   }
+      // }
 
       if it.numbering != none {
         chaptercounter.step()
@@ -982,7 +982,7 @@
   counter(page).update(1)
   set par(leading: 10pt, spacing: 10pt)
 
-  heading(numbering: none, outlined: true, "摘　　要")
+  heading(numbering: none, outlined: true, "摘　要")
 
   others.摘要
 
@@ -1060,7 +1060,7 @@
   }
 
   outline(
-    title: "目　　录",
+    title: "目　录",
     depth: 目录深度,
     indent: 1em,
   )
@@ -1148,12 +1148,12 @@
 
   // 致谢
 
-  heading(numbering: none, outlined: true, "致　　谢")
+  heading(numbering: none, outlined: true, "致　谢")
   others.致谢
 
   // 声明
 
-  heading(numbering: none, outlined: true, "声　　明")
+  heading(numbering: none, outlined: true, "声　明")
   [
     #others.声明
     #v(3em)
