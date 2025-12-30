@@ -19,8 +19,8 @@
   
   文章类型: "Thesis", // "Thesis" (博士/硕士) 或 "Dissertation" (本科)
   
-  作者名: "张三",
-  作者_英: "Zhang San",
+  作者名: "某某某",
+  作者_英: "St. Swagger",
   
   论文题目: [基于 Typst 的清华大学工科博士学位论文模板的设计与实现], 
   论文题目_书脊: "基于 Typst 的清华大学工科博士学位论文模板的设计与实现", 
@@ -32,7 +32,7 @@
   专业: "计算机科学与技术",
   专业_英: "Computer Science and Technology",
   
-  导师: "孙  喆 副研究员 ",
+  导师: "某人 副研究员 ",
   导师_英: "Associate Researcher Sun Zhe",
   副导师: none, 
   副导师_英: none,
@@ -99,7 +99,8 @@
 ]
 
 #let 附录 = [
-  = 附录 A
+  = 这里是附录标题
+  
   附录内容。
 ]
 

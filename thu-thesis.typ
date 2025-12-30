@@ -105,9 +105,9 @@
     }
   } else {
     if nums.pos().len() == 1 {
-      "附录 " + numbering("A.1", ..nums)
+      "附录" + numbering("A.1", ..nums)
     } else {
-      "附录 " + numbering(if brackets { "(A.1)" } else { "A.1" }, ..nums)
+      "附录" + numbering(if brackets { "(A.1)" } else { "A.1" }, ..nums)
     }
   }
 }
@@ -394,6 +394,7 @@
     first-line-indent: (amount: 2em, all: true),
     justify: true,
     leading: 8pt, // 12pt字号 + 8pt行间距 = 20pt固定行距 (符合指南要求)
+    spacing: 0pt
   )
 
   // 脚注样式
@@ -577,11 +578,11 @@
     }
 
     set align(center)
-    v(24pt)
+    // v(24pt)
     heading_helper(it, 字号.三号, above: 24pt, below: 18pt, leading: 0pt, hard_above: 24pt, hard_below: 18pt)
   } else if it.level == 2 {
     // 二级标题：四号黑体，左对齐，段前24pt，段后6pt
-    heading_helper(it, 字号.四号, above: 24pt, below: 12pt, leading: 6pt, hard_above: 24pt, hard_below: 6pt)
+    heading_helper(it, 字号.四号, above: 24pt, below: 6pt, leading: 6pt, hard_above: 24pt, hard_below: 6pt)
   } else if it.level == 3 {
     // 三级标题：中四黑体，左对齐，段前12pt，段后6pt
     heading_helper(it, 字号.中四, above: 12pt, below: 6pt, leading: 7pt, hard_above: 12pt, hard_below: 6pt)
@@ -691,7 +692,7 @@
       let chaptersBefore = query(selector(heading.where(level: 1)).before(nextFooterLoc))
       let currentChapNumber = chaptercounter.at(nextFooterLoc).first()
       if chaptersBefore != () {
-        move(dy: -0.5cm, [
+        move(dy: -0.8cm, [
           #set align(center)
           #set text(字号.五号, font: 字体.宋体)
           #if currentChapNumber > 0 and chaptersBefore.last().numbering != none {
