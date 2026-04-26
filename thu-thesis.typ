@@ -619,12 +619,52 @@
   }
 
   // 2. 编号规则（章节/图表/公式编号均按章编号，符合写作指南）
-  set heading(numbering: "1.1")
-  set figure(numbering: "1.1")
-  set math.equation(numbering: "(1.1)")
+  set heading(numbering: chinesenumbering)
+  set figure(
+    numbering: (..nums) => context {
+      let loc = here()
+      if appendixcounter.at(loc).first() < 10 {
+        numbering("1.1", chaptercounter.at(loc).first(), ..nums)
+      } else {
+        numbering("A.1", chaptercounter.at(loc).first(), ..nums)
+      }
+    },
+  )
+  set math.equation(
+    numbering: (..nums) => context {
+      let loc = here()
+      set text(font: 字体.宋体)
+      if appendixcounter.at(loc).first() < 10 {
+        numbering("(1.1)", chaptercounter.at(loc).first(), ..nums)
+      } else {
+        numbering("(A.1)", chaptercounter.at(loc).first(), ..nums)
+      }
+    },
+  )
 
   // 3. 标题样式（视作完整论文环境，启用按章重置计数与右页起章）
   show heading: it => heading_style_handler(it, 字体, is_full_thesis: true, pagebreakToRight: pagebreakToRight)
+
+  // --- 正文内容 (Main Body) ---
+  set align(left + top)
+  set par(
+    first-line-indent: (amount: 2em, all: true),
+    justify: true,
+    leading: 8pt, // 12pt字号 + 8pt行间距 = 20pt固定行距
+    spacing: 10pt
+  )
+  set text(字号.小四, font: 字体.宋体)
+  set page(
+    margin: 3cm,
+    numbering: "1",
+  )
+  // 记录正文起始处物理页与逻辑页(counter(page))的奇偶是否一致
+  context {
+    let phys = here().page()
+    let logical = counter(page).at(here()).first()
+    mainpageparity.update(calc.rem(phys, 2) == calc.rem(logical, 2))
+  }
+  counter(page).update(1)
 
   doc
 }
