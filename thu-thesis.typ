@@ -597,6 +597,7 @@
   参考文献格式: "gb-7714-2015-numeric",
   doc: none,
   右页起章: false,
+  显示章节目录: false,
   ..args,
 ) = {
   // 1. 页面与基础文字设置（对应《研究生学位论文写作指南（202503）》）
@@ -663,6 +664,19 @@
     let phys = here().page()
     let logical = counter(page).at(here()).first()
     mainpageparity.update(calc.rem(phys, 2) == calc.rem(logical, 2))
+  }
+
+  // 章节目录（局部 show 规则避免一级标题触发分页，suppress 页码）
+  if 显示章节目录 {
+    set page(numbering: none)
+    show heading.where(level: 1): it => {
+      set align(center)
+      set text(size: 字号.三号)
+      v(24pt)
+      it.body
+      v(18pt)
+    }
+    outline(title: "目　录", indent: 1em)
   }
   counter(page).update(1)
 
@@ -965,7 +979,7 @@
     #v(33pt)
 
     *指导小组名单*
-    #v(-4pt)
+    #v(4pt)
     #grid(
       inset: (y: 2pt),
       columns: (20%, 20%, 60%), row-gutter: 0.6em, align: (center + horizon), ..指导小组名单
@@ -973,7 +987,7 @@
     #v(16pt)
 
     *公开评阅人名单*
-    #v(-4pt)
+    #v(4pt)
     #grid(
       inset: (y: 2pt),
       columns: (20%, 20%, 60%), row-gutter: 0.6em, align: (center + horizon), ..公开评阅人名单
@@ -982,7 +996,7 @@
 
 
     *答辩委员会名单*
-    #v(-4pt)
+    #v(4pt)
     #grid(
       inset: (y: 2pt),
       columns: (20%, 20%, 20%, 40%), rows: auto, row-gutter: 0.6em, align: (center + horizon), ..答辩委员会名单
