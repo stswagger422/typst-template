@@ -54,3 +54,10 @@
 ## 4. 维护与更新
 - 样式修改：在 `thu-thesis.typ` 中调整 `set` 和 `show` 规则。
 - 内容修改：大多数用户仅需更改 `metadata.typ` 与 `chapters/` 中的内容。
+
+## 5. 转换为 thuthesis LaTeX
+
+转换工具、配置、生成物和文档都在 `tools/` 目录，入口见 `tools/README.md`。
+
+注意：交叉引用直接写 `@fig:xxx`、`@tab:xxx`，不要在前面重复写“图/表”；
+转换器会像 Typst 模板一样自动补中文前缀。

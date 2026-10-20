@@ -1,0 +1,83 @@
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from typ2thu import typst_parser as tp
+from typ2thu.emit_latex import EmitContext, LabelRegistry, LatexEmitter
+from typ2thu.errors import Diagnostics
+
+
+PROJECT = Path(__file__).resolve().parent / "fixtures" / "project"
+
+
+class EmitTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.diag = Diagnostics()
+        text = (PROJECT / "chapters/ch1.typ").read_text(encoding="utf-8")
+        cls.blocks = tp.parse_chapter(text, "chapters/ch1.typ", cls.diag)
+        cls.registry = LabelRegistry(cls.diag)
+        cls.registry.collect(cls.blocks, "chapters/ch1.typ")
+        bib = (PROJECT / "ref.bib").read_text(encoding="utf-8")
+        from typ2thu.bib import parse_bib_keys
+        cls.bib_keys = parse_bib_keys(bib)
+        cls.emitter = LatexEmitter(cls.registry, cls.diag, cls.bib_keys)
+        cls.latex = cls.emitter.emit_blocks(
+            cls.blocks, EmitContext(chapter_key="chapters/ch1.typ",
+                                    bib_keys=cls.bib_keys))
+
+    def test_headings(self):
+        self.assertIn("\\chapter{绪论}", self.latex)
+        self.assertIn("\\label{chap:intro}", self.latex)
+        self.assertIn("\\section{方法}", self.latex)
+        self.assertIn("\\label{sec:method}", self.latex)
+
+    def test_citations(self):
+        self.assertIn("\\cite{AF2}", self.latex)
+        self.assertIn("\\cite{AF3}", self.latex)
+
+    def test_refs(self):
+        self.assertIn("图~\\ref{fig:sample}", self.latex)
+        self.assertIn("表~\\ref{tab:sample}", self.latex)
+        self.assertIn("式~\\eqref{eq:sample}", self.latex)
+        self.assertIn("第~\\ref{sec:method}~节", self.latex)
+
+    def test_floats(self):
+        self.assertIn("\\begin{figure}", self.latex)
+        self.assertIn("\\includegraphics[width=0.5\\linewidth]{../images/sample.png}", self.latex)
+        self.assertIn("\\begin{table}", self.latex)
+        self.assertIn("\\toprule", self.latex)
+        self.assertIn("\\begin{equation}", self.latex)
+        self.assertIn("\\label{eq:sample}", self.latex)
+        self.assertIn("\\caption{原生表格}", self.latex)
+        self.assertIn("\\begin{tabular}{lr}", self.latex)
+        self.assertIn("\\includegraphics[width=0.4\\linewidth]{../images/sample.png}", self.latex)
+
+    def test_algorithm(self):
+        self.assertIn("\\begin{algorithm}", self.latex)
+        self.assertIn("\\REQUIRE", self.latex)
+        self.assertIn("\\WHILE{", self.latex)
+        self.assertIn("\\RETURN", self.latex)
+
+    def test_theorem(self):
+        self.assertIn("\\begin{theorem}[示例定理]", self.latex)
+        self.assertIn("\\begin{proof}", self.latex)
+
+    def test_no_errors(self):
+        errors = [d.format() for d in self.diag.errors]
+        self.assertFalse(errors, errors)
+
+    def test_cjk_label(self):
+        diag = Diagnostics()
+        registry = LabelRegistry(diag)
+        info = registry.register("图片示例", "figure", "ch")
+        self.assertIsNotNone(info)
+        self.assertTrue(info.latex.startswith("figure:t"))
+
+
+if __name__ == "__main__":
+    unittest.main()

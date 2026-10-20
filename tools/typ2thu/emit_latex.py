@@ -1,0 +1,474 @@
+"""AST → thuthesis LaTeX。
+
+只输出模板已有的命令/环境；模板未定义的构造由 template_check 报告。
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from dataclasses import dataclass, field
+
+from . import model as M
+from .errors import Diagnostics
+from .math_convert import to_latex as math_to_latex
+from .typst_parser import content_inlines
+
+
+HEADER = "% ============================================================\n" \
+         "% 本文件由 tools/convert.py 自动生成，请勿手工修改。\n" \
+         "% 源文件：{source}\n" \
+         "% ============================================================\n"
+
+
+def escape_latex(text: str) -> str:
+    out: list[str] = []
+    for ch in text:
+        if ch == "\\":
+            out.append("\\textbackslash{}")
+        elif ch in "&%$#_{}":
+            out.append("\\" + ch)
+        elif ch == "~":
+            out.append("~")
+        elif ch == "^":
+            out.append("\\textasciicircum{}")
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def escape_url(url: str) -> str:
+    return (url.replace("\\", "/").replace("%", "\\%").replace("#", "\\#")
+            .replace("&", "\\&"))
+
+
+@dataclass
+class LabelInfo:
+    name: str
+    kind: str
+    latex: str
+    level: int = 0
+    appendix: bool = False
+    display: str = ""
+
+
+KIND_PREFIXES = {
+    "chapter": ("chap", "chapter"),
+    "section": ("sec", "section"),
+    "figure": ("fig", "figure"),
+    "table": ("tab", "table"),
+    "equation": ("eq", "equation"),
+    "algorithm": ("alg", "algorithm"),
+    "theorem": ("thm", "theorem", "lem", "lemma", "def", "definition",
+                "cor", "corollary", "rem", "remark", "prop", "proposition"),
+}
+
+
+class LabelRegistry:
+    def __init__(self, diagnostics: Diagnostics):
+        self.diag = diagnostics
+        self.by_name: dict[str, LabelInfo] = {}
+        self.used: set[str] = set()
+
+    def register(self, name: str | None, kind: str, chapter_key: str,
+                 level: int = 0, appendix: bool = False,
+                 display: str = "") -> LabelInfo | None:
+        if not name:
+            return None
+        if name in self.by_name:
+            existing = self.by_name[name]
+            self.diag.warning(f"重复的 label `{name}`，后一个引用将指向前一个", chapter_key)
+            return existing
+        latex = self.sanitize(name, kind, chapter_key)
+        info = LabelInfo(name=name, kind=kind, latex=latex, level=level,
+                         appendix=appendix, display=display)
+        self.by_name[name] = info
+        return info
+
+    def sanitize(self, name: str, kind: str, chapter_key: str) -> str:
+        if re.fullmatch(r"[A-Za-z0-9:._-]+", name):
+            base = name
+            prefixes = KIND_PREFIXES.get(kind, (kind,))
+            if not any(base == p or base.startswith(p + ":") for p in prefixes):
+                base = f"{kind}:{base}"
+        else:
+            digest = hashlib.sha1(f"{chapter_key}|{name}".encode("utf-8")).hexdigest()[:10]
+            base = f"{kind}:t{digest}"
+        candidate = base
+        n = 2
+        while candidate in self.used:
+            candidate = f"{base}-{n}"
+            n += 1
+        self.used.add(candidate)
+        return candidate
+
+    def lookup(self, name: str) -> LabelInfo | None:
+        return self.by_name.get(name)
+
+    def collect(self, blocks: list[M.Block], chapter_key: str, appendix: bool = False) -> None:
+        for block in blocks:
+            if isinstance(block, M.Heading):
+                kind = "chapter" if block.level == 1 else "section"
+                self.register(block.label, kind, chapter_key, level=block.level,
+                              appendix=appendix)
+            elif isinstance(block, M.Figure):
+                self.register(block.label, "figure", chapter_key)
+            elif isinstance(block, M.Table):
+                self.register(block.label, "table", chapter_key)
+            elif isinstance(block, M.Equation):
+                self.register(block.label, "equation", chapter_key)
+            elif isinstance(block, M.Algorithm):
+                self.register(block.label, "algorithm", chapter_key)
+            elif isinstance(block, M.Theorem):
+                self.register(block.label, block.kind, chapter_key)
+                self.collect(block.content, chapter_key, appendix)
+            elif isinstance(block, (M.BulletList, M.EnumList)):
+                for item in block.items:
+                    self.collect(item.blocks, chapter_key, appendix)
+
+
+@dataclass
+class EmitContext:
+    chapter_key: str = ""
+    appendix: bool = False
+    bib_keys: set[str] = field(default_factory=set)
+    in_resume: bool = False
+
+
+class LatexEmitter:
+    def __init__(self, registry: LabelRegistry, diagnostics: Diagnostics,
+                 bib_keys: set[str] | None = None):
+        self.registry = registry
+        self.diag = diagnostics
+        self.bib_keys = bib_keys or set()
+
+    # ------------------------------------------------------------ blocks ----
+    def emit_blocks(self, blocks: list[M.Block], ctx: EmitContext) -> str:
+        parts: list[str] = []
+        for block in blocks:
+            text = self.emit_block(block, ctx)
+            if text:
+                parts.append(text.rstrip())
+        return "\n\n".join(parts) + ("\n" if parts else "")
+
+    def emit_block(self, block: M.Block, ctx: EmitContext) -> str:
+        if isinstance(block, M.Heading):
+            return self.emit_heading(block, ctx)
+        if isinstance(block, M.Paragraph):
+            content = self.emit_inlines(block.content, ctx)
+            return content if content.strip() else ""
+        if isinstance(block, M.BulletList):
+            return self.emit_list(block, ctx, "itemize")
+        if isinstance(block, M.EnumList):
+            return self.emit_list(block, ctx, "enumerate")
+        if isinstance(block, M.TermList):
+            return self.emit_term_list(block, ctx)
+        if isinstance(block, M.Equation):
+            return self.emit_equation(block, ctx)
+        if isinstance(block, M.RawBlock):
+            return "\\begin{verbatim}\n" + block.text + "\n\\end{verbatim}"
+        if isinstance(block, M.Figure):
+            return self.emit_figure(block, ctx)
+        if isinstance(block, M.Table):
+            return self.emit_table(block, ctx)
+        if isinstance(block, M.Algorithm):
+            return self.emit_algorithm(block, ctx)
+        if isinstance(block, M.Theorem):
+            return self.emit_theorem(block, ctx)
+        if isinstance(block, M.PageBreak):
+            return "\\clearpage"
+        if isinstance(block, M.OpaqueBlock):
+            return f"% [未转换] {escape_latex(block.reason)}: {escape_latex(block.text.strip()[:120])}"
+        if hasattr(block, "blocks"):  # _BlockGroup 兜底
+            return self.emit_blocks(getattr(block, "blocks"), ctx)
+        return ""
+
+    def emit_heading(self, block: M.Heading, ctx: EmitContext) -> str:
+        body = self.emit_inlines(block.content, ctx)
+        if not body.strip():
+            self.diag.warning("标题内容为空（可能含未转换的占位内容）", None, block.line)
+        cmds = {1: "chapter", 2: "section", 3: "subsection",
+                4: "subsubsection", 5: "paragraph", 6: "subparagraph"}
+        cmd = cmds.get(block.level, "subparagraph")
+        star = "" if block.numbered else "*"
+        label = ""
+        if block.label:
+            info = self.registry.lookup(block.label)
+            if info:
+                label = f"\n\\label{{{info.latex}}}"
+        return f"\\{cmd}{star}{{{body}}}{label}"
+
+    def emit_list(self, block: M.BulletList | M.EnumList, ctx: EmitContext,
+                  env: str) -> str:
+        lines = [f"\\begin{{{env}}}"]
+        for item in block.items:
+            body_blocks = self.emit_blocks(item.blocks, ctx).strip()
+            if not body_blocks:
+                continue
+            lines.append("  \\item " + body_blocks.replace("\n\n", "\n\n  "))
+        lines.append(f"\\end{{{env}}}")
+        return "\n".join(lines)
+
+    def emit_term_list(self, block: M.TermList, ctx: EmitContext) -> str:
+        lines = ["\\begin{description}"]
+        for term, desc in block.items:
+            lines.append("  \\item[" + self.emit_inlines(term, ctx) + "] " +
+                         self.emit_inlines(desc, ctx))
+        lines.append("\\end{description}")
+        return "\n".join(lines)
+
+    def emit_equation(self, block: M.Equation, ctx: EmitContext) -> str:
+        if block.math is None:
+            return ""
+        body = math_to_latex(block.math)
+        if not body.strip():
+            return ""
+        label = ""
+        if block.label:
+            info = self.registry.lookup(block.label)
+            if info:
+                label = f"\n  \\label{{{info.latex}}}"
+        return "\\begin{equation}\n  " + body.replace("\n", "\n  ") + label + "\n\\end{equation}"
+
+    def emit_figure(self, block: M.Figure, ctx: EmitContext) -> str:
+        lines = ["\\begin{figure}", "  \\centering"]
+        opts = ""
+        if block.width:
+            opts = f"[width={block.width}]"
+        lines.append(f"  \\includegraphics{opts}{{{escape_url(block.image)}}}")
+        caption = self.emit_inlines(block.caption, ctx).strip()
+        if caption:
+            lines.append("  \\caption{" + caption + "}")
+        if block.label:
+            info = self.registry.lookup(block.label)
+            if info:
+                lines.append("  \\label{" + info.latex + "}")
+        if block.legend:
+            legend = self.emit_inlines(block.legend, ctx).strip()
+            if legend:
+                lines.append("  \\caption*{" + legend + "}")
+        lines.append("\\end{figure}")
+        return "\n".join(lines)
+
+    def emit_table(self, block: M.Table, ctx: EmitContext) -> str:
+        ncols = max((sum(max(c.colspan, 1) for c in row) for row in block.rows),
+                    default=1)
+        aligns = block.aligns or []
+        if len(aligns) < ncols:
+            aligns = aligns + ["c"] * (ncols - len(aligns))
+        spec = "".join(aligns[:ncols])
+        lines = ["\\begin{table}", "  \\centering"]
+        caption = self.emit_inlines(block.caption, ctx).strip()
+        if caption:
+            lines.append("  \\caption{" + caption + "}")
+        if block.label:
+            info = self.registry.lookup(block.label)
+            if info:
+                lines.append("  \\label{" + info.latex + "}")
+        lines.append(f"  \\begin{{tabular}}{{{spec}}}")
+        lines.append("    \\toprule")
+        rows = [[M.Cell(content=c.content, colspan=c.colspan, rowspan=c.rowspan)
+                 for c in row] for row in block.rows]
+        # 处理 tablem 的 ^ / < 合并标记：0 表示延续上一格
+        for ridx, row in enumerate(rows):
+            for cidx, cell in enumerate(row):
+                if cell.colspan == 0 and cidx > 0:
+                    rows[ridx][cidx - 1].colspan += 1
+                if cell.rowspan == 0 and ridx > 0 and cidx < len(rows[ridx - 1]):
+                    rows[ridx - 1][cidx].rowspan += 1
+        for ridx, row in enumerate(rows):
+            cells: list[str] = []
+            for cell in row:
+                if cell.colspan == 0 or cell.rowspan == 0:
+                    continue
+                body = self.emit_inlines(cell.content, ctx).strip()
+                if cell.colspan > 1:
+                    body = f"\\multicolumn{{{cell.colspan}}}{{c}}{{{body}}}"
+                if cell.rowspan > 1:
+                    body = f"\\multirow{{{cell.rowspan}}}{{*}}{{{body}}}"
+                cells.append(body)
+            if not cells:
+                continue
+            lines.append("    " + " & ".join(cells) + " \\\\")
+            if block.header_rows and ridx + 1 == block.header_rows:
+                lines.append("    \\midrule")
+        lines.append("    \\bottomrule")
+        lines.append("  \\end{tabular}")
+        lines.append("\\end{table}")
+        return "\n".join(lines)
+
+    def emit_algorithm(self, block: M.Algorithm, ctx: EmitContext) -> str:
+        lines = ["\\begin{algorithm}", "  \\small"]
+        caption = self.emit_inlines(block.caption, ctx).strip()
+        if caption:
+            lines.append("  \\caption{" + caption + "}")
+        if block.label:
+            info = self.registry.lookup(block.label)
+            if info:
+                lines.append("  \\label{" + info.latex + "}")
+        lines.append("  \\begin{algorithmic}[1]")
+        if block.input:
+            lines.append("    \\REQUIRE " + self.emit_inlines(block.input, ctx).strip())
+        if block.output:
+            lines.append("    \\ENSURE " + self.emit_inlines(block.output, ctx).strip())
+        lines.extend(self.emit_algorithm_steps(block.steps, ctx, 2))
+        lines.append("  \\end{algorithmic}")
+        lines.append("\\end{algorithm}")
+        return "\n".join(lines)
+
+    def emit_algorithm_steps(self, steps: list[M.AlgorithmStep], ctx: EmitContext,
+                             indent: int) -> list[str]:
+        pad = "    " * indent
+        lines: list[str] = []
+        for step in steps:
+            content = self.emit_inlines(step.content, ctx).strip()
+            if step.kind == "state":
+                lines.append(pad + "\\STATE " + content)
+            elif step.kind == "return":
+                lines.append(pad + "\\STATE \\RETURN " + content)
+            elif step.kind == "comment":
+                lines.append(pad + "\\COMMENT{" + content + "}")
+            elif step.kind == "while":
+                lines.append(pad + "\\WHILE{" + content + "}")
+                lines.extend(self.emit_algorithm_steps(step.then, ctx, indent + 1))
+                lines.append(pad + "\\ENDWHILE")
+            elif step.kind == "if":
+                lines.append(pad + "\\IF{" + content + "}")
+                lines.extend(self.emit_algorithm_steps(step.then, ctx, indent + 1))
+                if step.otherwise:
+                    lines.append(pad + "\\ELSE")
+                    lines.extend(self.emit_algorithm_steps(step.otherwise, ctx, indent + 1))
+                lines.append(pad + "\\ENDIF")
+            elif step.kind == "for":
+                lines.append(pad + "\\FOR{" + content + "}")
+                lines.extend(self.emit_algorithm_steps(step.then, ctx, indent + 1))
+                lines.append(pad + "\\ENDFOR")
+        return lines
+
+    def emit_theorem(self, block: M.Theorem, ctx: EmitContext) -> str:
+        env = block.kind
+        title = ""
+        if block.title:
+            title = "[" + self.emit_inlines(block.title, ctx).strip() + "]"
+        body = self.emit_blocks(block.content, ctx).strip()
+        label = ""
+        if block.label:
+            info = self.registry.lookup(block.label)
+            if info:
+                label = f"\n\\label{{{info.latex}}}"
+        if env == "proof":
+            return f"\\begin{{proof}}\n{body}\n\\end{{proof}}{label}"
+        return f"\\begin{{{env}}}{title}\n{body}\n\\end{{{env}}}{label}"
+
+    # ----------------------------------------------------------- inlines ----
+    def emit_inlines(self, inlines: list[M.Inline], ctx: EmitContext) -> str:
+        out: list[str] = []
+        i = 0
+        while i < len(inlines):
+            node = inlines[i]
+            if isinstance(node, M.Text):
+                out.append(escape_latex(node.text))
+                i += 1
+                continue
+            if isinstance(node, (M.Reference, M.Citation)):
+                # 合并连续的 @a @b
+                keys: list[str] = []
+                j = i
+                while j < len(inlines):
+                    n = inlines[j]
+                    if isinstance(n, M.Text) and n.text.strip() == "":
+                        j += 1
+                        continue
+                    if isinstance(n, M.Citation) and n.key:
+                        keys.append(n.key)
+                        j += 1
+                        continue
+                    if isinstance(n, M.Reference) and n.name in self.bib_keys:
+                        keys.append(n.name)
+                        j += 1
+                        continue
+                    break
+                if keys:
+                    out.append("\\cite{" + ",".join(keys) + "}")
+                    i = j
+                    continue
+                out.append(self.emit_reference(node, ctx))
+                i += 1
+                continue
+            out.append(self.emit_inline(node, ctx))
+            i += 1
+        return "".join(out)
+
+    def emit_inline(self, node: M.Inline, ctx: EmitContext) -> str:
+        if isinstance(node, M.Strong):
+            return "\\textbf{" + self.emit_inlines(node.children, ctx) + "}"
+        if isinstance(node, M.Emph):
+            return "\\emph{" + self.emit_inlines(node.children, ctx) + "}"
+        if isinstance(node, M.RawInline):
+            return "\\texttt{" + escape_latex(node.text) + "}"
+        if isinstance(node, M.MathInline):
+            return "$" + math_to_latex(node.math) + "$"
+        if isinstance(node, M.Footnote):
+            body = self.blocks_to_inline(node.content, ctx)
+            return "\\footnote{" + body + "}"
+        if isinstance(node, M.Link):
+            return "\\href{" + escape_url(node.url) + "}{" + \
+                   self.emit_inlines(node.children, ctx) + "}"
+        if isinstance(node, M.Super):
+            return "\\textsuperscript{" + self.emit_inlines(node.children, ctx) + "}"
+        if isinstance(node, M.Sub):
+            return "\\textsubscript{" + self.emit_inlines(node.children, ctx) + "}"
+        if isinstance(node, M.LineBreak):
+            return "\\newline "
+        if isinstance(node, M.OpaqueInline):
+            self.diag.warning(f"未转换的行内片段：{node.reason}", None, node.line)
+            return ""
+        return ""
+
+    def blocks_to_inline(self, blocks: list[M.Block], ctx: EmitContext) -> str:
+        parts: list[str] = []
+        for b in blocks:
+            if isinstance(b, M.Paragraph):
+                parts.append(self.emit_inlines(b.content, ctx))
+            elif isinstance(b, (M.BulletList, M.EnumList)):
+                parts.append("；".join(
+                    self.blocks_to_inline(item.blocks, ctx) for item in b.items))
+            elif isinstance(b, M.RawBlock):
+                parts.append("\\texttt{" + escape_latex(b.text) + "}")
+            else:
+                parts.append(self.emit_block(b, ctx))
+        return "".join(parts)
+
+    def emit_reference(self, node: M.Reference | M.Citation, ctx: EmitContext) -> str:
+        if isinstance(node, M.Citation):
+            return "\\cite{" + node.key + "}"
+        name = node.name
+        if name in self.bib_keys:
+            return "\\cite{" + name + "}"
+        info = self.registry.lookup(name)
+        if info is None:
+            self.diag.error(f"未找到 label 或文献 key `{name}`", None, node.line)
+            return "\\ref{" + _fallback_label(name) + "}"
+        if info.kind == "figure":
+            return "图~\\ref{" + info.latex + "}"
+        if info.kind == "table":
+            return "表~\\ref{" + info.latex + "}"
+        if info.kind == "equation":
+            return "式~\\eqref{" + info.latex + "}"
+        if info.kind == "algorithm":
+            return "算法~\\ref{" + info.latex + "}"
+        if info.kind in ("chapter", "section"):
+            if info.kind == "chapter":
+                if info.appendix:
+                    return "附录~\\ref{" + info.latex + "}"
+                return "第~\\ref{" + info.latex + "}~章"
+            if info.appendix:
+                return "附录~\\ref{" + info.latex + "}"
+            return "第~\\ref{" + info.latex + "}~节"
+        return info.kind + "~\\ref{" + info.latex + "}"
+
+
+def _fallback_label(name: str) -> str:
+    if re.fullmatch(r"[A-Za-z0-9:._-]+", name):
+        return name
+    return "missing:" + hashlib.sha1(name.encode("utf-8")).hexdigest()[:10]

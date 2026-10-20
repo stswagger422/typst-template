@@ -1,0 +1,38 @@
+# thuthesis 模板 profile
+# 模板升级时优先修改这里，而不是 Python 代码。
+# 所有键都可以在运行时覆盖 profile.py 中的默认值。
+
+[document]
+# \documentclass[degree=...]{thuthesis}
+degree = "doctor"            # doctor | master | bachelor | postdoc
+degree_category = "工学博士"   # \thusetup{degree-category}
+degree_category_en = ""       # 留空时使用 metadata.typ 的 `英文学位名`
+include_spine = false
+
+[bibliography]
+# thuthesis 默认使用 BibTeX + natbib；如改成 biblatex，需要同步修改 thusetup.tex
+backend = "bibtex"
+style = "thuthesis-numeric"
+
+[latex]
+committee_name = "学位论文指导小组、公开评阅人和答辩委员会名单"
+committee_columns = ["3cm", "3cm", "9cm"]
+defense_columns = ["2.75cm", "2.98cm", "4.63cm", "4.63cm"]
+denotation_width = "3cm"
+statement = true
+
+# 元信息字段映射：Typst metadata.typ 的键 → \thusetup 的键
+# 如需覆盖，取消注释并修改。
+# [metadata]
+# 论文题目 = "title"
+# 论文题目_英 = "title*"
+# 作者名 = "author"
+# 作者_英 = "author*"
+# 院系 = "department"
+# 专业 = "discipline"
+# 专业_英 = "discipline*"
+# 导师 = "supervisor"
+# 导师_英 = "supervisor*"
+# 副导师 = "associate-supervisor"
+# 副导师_英 = "associate-supervisor*"
+# 日期 = "date"

@@ -1,4 +1,14 @@
 prompt.md
 
 *.pdf
+# 模板快照里的字体/logo PDF 需要入库
+!tools/template/**/*.pdf
+
+conversion-report.md
+__pycache__/
+*.pyc
+
+# 生成的 LaTeX 项目；只保留用户可维护的 thusetup.tex
+tools/latex-thesis/*
+!tools/latex-thesis/thusetup.tex
 

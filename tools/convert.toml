@@ -1,0 +1,25 @@
+# Typst → thuthesis LaTeX 转换配置
+# 路径可以是相对路径或绝对路径；相对路径以本文件所在目录（tools/）为基准。
+# 建议用正斜杠。
+
+[paths]
+# Typst 论文根目录：tools/ 的上一级
+typst_root = ".."
+main = "main.typ"
+metadata = "metadata.typ"
+bib = "ref.bib"
+# 输出目录：tools/latex-thesis/
+thuthesis_root = "latex-thesis"
+# 模板快照（随仓库提供，LPPL 1.3c，见该目录 LICENSE）；
+# 升级模板时把新版本放到 tools/template/ 下并修改这里
+template_source = "template/thuthesis-v7.7.1"
+# 与 convert.toml 放在一起
+profile = "thuthesis_profile.toml"
+
+[output]
+main = "main-typst.tex"
+thusetup = "thusetup-typst.tex"
+data_dir = "data/generated"
+figures_dir = "figures/generated"
+bib_target = "ref/refs-typst.bib"
+report = "conversion-report.md"

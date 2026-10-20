@@ -1337,3 +1337,79 @@
   ]
 }
 
+// --- 算法与定理辅助函数 ---
+// 调用形式是 Typst → LaTeX 转换器的契约，详见 CONVERSION.md。
+// 说明：Typst 侧只做基本排版，正式编号与格式以 thuthesis LaTeX 输出为准。
+#let _algorithm_steps(steps, depth) = {
+  set par(first-line-indent: 0pt, spacing: 2pt)
+  for step in steps {
+    if type(step) == content {
+      block(inset: (left: 1.6em * depth), step)
+    } else if type(step) == dictionary {
+      let pad = 1.6em * depth
+      if "while" in step {
+        block(inset: (left: pad), [*while* #step.while])
+        _algorithm_steps(if "do" in step { step.do } else { () }, depth + 1)
+        block(inset: (left: pad), [*end while*])
+      } else if "if" in step {
+        block(inset: (left: pad), [*if* #step.if])
+        _algorithm_steps(if "then" in step { step.then } else { () }, depth + 1)
+        if "else" in step {
+          block(inset: (left: pad), [*else*])
+          _algorithm_steps(step.else, depth + 1)
+        }
+        block(inset: (left: pad), [*end if*])
+      } else if "for" in step {
+        block(inset: (left: pad), [*for* #step.for])
+        _algorithm_steps(if "do" in step { step.do } else { () }, depth + 1)
+        block(inset: (left: pad), [*end for*])
+      } else if "return" in step {
+        block(inset: (left: pad), [*return* #step.return])
+      } else if "comment" in step {
+        block(inset: (left: pad), text(fill: luma(100))[#step.comment])
+      }
+    }
+  }
+}
+
+#let algorithm(caption: none, label: none, input: none, output: none, steps: ()) = {
+  set align(left)
+  block(
+    width: 100%,
+    stroke: 0.5pt + luma(150),
+    inset: 10pt,
+    radius: 3pt,
+    breakable: true,
+    [
+      #if caption != none [
+        #set align(center)
+        #strong[算法：#caption]
+        #v(6pt)
+      ]
+      #if input != none [#strong[输入：] #input \ ]
+      #if output != none [#strong[输出：] #output \ ]
+      #v(4pt)
+      #_algorithm_steps(steps, 0)
+    ],
+  )
+}
+
+#let _theorem_block(kind, title, body) = block(
+  above: 12pt,
+  below: 6pt,
+  [ #strong(kind)#if title != none [#strong[（#title）]]　#body ],
+)
+
+#let theorem(title: none, label: none, body) = _theorem_block("定理", title, body)
+#let lemma(title: none, label: none, body) = _theorem_block("引理", title, body)
+#let definition(title: none, label: none, body) = _theorem_block("定义", title, body)
+#let corollary(title: none, label: none, body) = _theorem_block("推论", title, body)
+#let remark(title: none, label: none, body) = _theorem_block("注", title, body)
+#let proposition(title: none, label: none, body) = _theorem_block("命题", title, body)
+#let assumption(title: none, label: none, body) = _theorem_block("假设", title, body)
+#let example(title: none, label: none, body) = _theorem_block("例", title, body)
+#let conjecture(title: none, label: none, body) = _theorem_block("猜想", title, body)
+#let axiom(title: none, label: none, body) = _theorem_block("公理", title, body)
+#let proof(body) = block(above: 6pt, below: 6pt, [ #strong[证明.]　#body #h(1fr) $square$ ])
+
+
