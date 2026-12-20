@@ -113,8 +113,17 @@ class LabelRegistry:
                               appendix=appendix)
             elif isinstance(block, M.Figure):
                 self.register(block.label, "figure", chapter_key)
+                for panel in block.panels:
+                    self.register(panel.label, "figure", chapter_key)
             elif isinstance(block, M.Table):
                 self.register(block.label, "table", chapter_key)
+            elif isinstance(block, M.SubEquations):
+                self.collect(block.rows, chapter_key, appendix)
+            elif isinstance(block, M.AppendixReferences):
+                if not appendix:
+                    self.diag.error("apprefs 仅用于附录", chapter_key, block.line)
+                for target, _ in block.entries:
+                    self.register(target, "appref", chapter_key, appendix=True)
             elif isinstance(block, M.Equation):
                 self.register(block.label, "equation", chapter_key)
             elif isinstance(block, M.Algorithm):
@@ -141,6 +150,8 @@ class LatexEmitter:
         self.registry = registry
         self.diag = diagnostics
         self.bib_keys = bib_keys or set()
+        self.list_equations = False
+        self.inline_citations = False
 
     # ------------------------------------------------------------ blocks ----
     def emit_blocks(self, blocks: list[M.Block], ctx: EmitContext) -> str:
@@ -163,6 +174,19 @@ class LatexEmitter:
             return self.emit_list(block, ctx, "enumerate")
         if isinstance(block, M.TermList):
             return self.emit_term_list(block, ctx)
+        if isinstance(block, M.SubEquations):
+            return (r"\begin{subequations}" + "\n" + self.emit_blocks(block.rows, ctx)
+                    + r"\end{subequations}")
+        if isinstance(block, M.AppendixReferences):
+            lines = [r"\section*{参考文献}", r"\begingroup\zihao{5}\setlength{\parindent}{0pt}"]
+            for i, (target, body) in enumerate(block.entries, 1):
+                info = self.registry.lookup(target)
+                lines.extend([r"\par\vspace{3bp}\phantomsection",
+                              r"\makeatletter\edef\@currentlabel{\thechapter." + str(i)
+                              + r"}\makeatother\label{" + info.latex + "}",
+                              r"\hangindent=1cm\makebox[1cm][l]{[\thechapter." + str(i)
+                              + "]}" + self.emit_inlines(body, ctx)])
+            return "\n".join(lines + [r"\par\endgroup"])
         if isinstance(block, M.Equation):
             return self.emit_equation(block, ctx)
         if isinstance(block, M.RawBlock):
@@ -228,14 +252,38 @@ class LatexEmitter:
             info = self.registry.lookup(block.label)
             if info:
                 label = f"\n  \\label{{{info.latex}}}"
+        if self.list_equations:
+            label += "\n  " + r"\addcontentsline{loe}{equation}{\protect\numberline{\theequation}}"
         return "\\begin{equation}\n  " + body.replace("\n", "\n  ") + label + "\n\\end{equation}"
 
     def emit_figure(self, block: M.Figure, ctx: EmitContext) -> str:
         lines = ["\\begin{figure}", "  \\centering"]
-        opts = ""
-        if block.width:
-            opts = f"[width={block.width}]"
-        lines.append(f"  \\includegraphics{opts}{{{escape_url(block.image)}}}")
+        if block.panels:
+            width = block.width or r"\linewidth"
+            lines.extend([r"  \begin{minipage}{" + width + "}", r"    \raggedright"])
+            gaps = ("-" + block.column_gap) * (block.columns - 1)
+            cell = rf"\dimexpr(\linewidth{gaps})/{block.columns}\relax"
+            for i, panel in enumerate(block.panels):
+                if i:
+                    if i % block.columns == 0:
+                        lines.append(r"    \par\vspace{" + block.row_gap + "}")
+                    else:
+                        lines.append(r"    \hspace{" + block.column_gap + "}%")
+                lines.extend([
+                    r"    \begin{subfigure}[b]{" + cell + "}",
+                    r"      \centering",
+                    r"      \includegraphics[width=" + (panel.width or r"\linewidth")
+                    + "]{" + escape_url(panel.image) + "}",
+                    r"      \caption{" + self.emit_inlines(panel.caption, ctx).strip() + "}",
+                ])
+                info = self.registry.lookup(panel.label) if panel.label else None
+                if info:
+                    lines.append(r"      \label{" + info.latex + "}")
+                lines.append(r"    \end{subfigure}%")
+            lines.append(r"  \end{minipage}")
+        else:
+            opts = f"[width={block.width}]" if block.width else ""
+            lines.append(f"  \\includegraphics{opts}{{{escape_url(block.image)}}}")
         caption = self.emit_inlines(block.caption, ctx).strip()
         if caption:
             lines.append("  \\caption{" + caption + "}")
@@ -403,15 +451,30 @@ class LatexEmitter:
                 i += 1
                 continue
             if isinstance(node, (M.Reference, M.Citation)):
+                if node.supplement:
+                    out.append(self.emit_reference(node, ctx))
+                    extra = self.emit_inlines(node.supplement, ctx)
+                    if isinstance(node, M.Citation) or node.name in self.bib_keys:
+                        out.append(r"\textsuperscript{" + extra + "}")
+                    else:
+                        out.append(" " + extra)
+                    i += 1
+                    continue
+                if isinstance(node, M.Citation) and node.style != "cite":
+                    out.append(self.emit_reference(node, ctx))
+                    i += 1
+                    continue
                 # 合并连续的 @a @b
                 keys: list[str] = []
                 j = i
                 while j < len(inlines):
                     n = inlines[j]
+                    if isinstance(n, (M.Reference, M.Citation)) and n.supplement:
+                        break
                     if isinstance(n, M.Text) and n.text.strip() == "":
                         j += 1
                         continue
-                    if isinstance(n, M.Citation) and n.key:
+                    if isinstance(n, M.Citation) and n.key and n.style == "cite":
                         keys.append(n.key)
                         j += 1
                         continue
@@ -473,6 +536,10 @@ class LatexEmitter:
 
     def emit_reference(self, node: M.Reference | M.Citation, ctx: EmitContext) -> str:
         if isinstance(node, M.Citation):
+            if node.style == "inlinecite":
+                return r"\inlinecite{" + node.key + "}"
+            if node.style == "supercite":
+                return r"\textsuperscript{\inlinecite{" + node.key + "}}"
             return "\\cite{" + node.key + "}"
         name = node.name
         if name in self.bib_keys:
@@ -481,6 +548,9 @@ class LatexEmitter:
         if info is None:
             self.diag.error(f"未找到 label 或文献 key `{name}`", None, node.line)
             return "\\ref{" + _fallback_label(name) + "}"
+        if info.kind == "appref":
+            ref = r"[\ref{" + info.latex + "}]"
+            return ref if self.inline_citations else r"\textsuperscript{" + ref + "}"
         if info.kind == "figure":
             return "图~\\ref{" + info.latex + "}"
         if info.kind == "table":

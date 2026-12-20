@@ -33,6 +33,19 @@
     label: <fig:sample>,
   )
 
+  组合图 @fig:group 的最后一幅是 @fig:last 。
+
+  #tupian(
+    width: 80%, columns: 2, column-gutter: 8pt, row-gutter: 6pt,
+    body: (
+      (image: "../images/sample.png", caption: [甲], width: 75%),
+      (image: "../images/sample.png", caption: [乙]),
+      (image: "../images/sample.png", caption: [丙]),
+      (image: "../images/sample.png", caption: [丁], label: <fig:last>),
+    ),
+    caption: [组合示例], label: <fig:group>,
+  )
+
   #biaoge(
     caption: [示例表格],
     body: [

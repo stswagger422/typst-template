@@ -1,4 +1,4 @@
-#import "numbering.typ": chinesenumbering
+#import "numbering.typ": chinesenumbering, equation-suffix, equationcounter, appendixcounter, chaptercounter
 #import "styles/fonts.typ": *
 
 // tablem包: 允许使用类markdown语法绘制表格
@@ -33,7 +33,7 @@
           table.hline(y: 2, stroke: 1pt),
           table.header(
             // 自动“续表”的实现方式
-            table.cell(colspan: columns, [
+            table.cell(colspan: columns, inset: 0pt, [
               #set text(11pt)
               #v(12pt) // 表题段前 12pt
               #context {
@@ -51,6 +51,7 @@
                 chinesenumbering(
                   counter("chapter").at(loc).first(),
                   counter(figure.where(kind: table)).at(loc).first(),
+                  location: loc, kind: "table",
                 ) //手动生成表的编号
               }
               #h(1em)
@@ -92,10 +93,10 @@
               #set par(leading: 0.2em, spacing: 0pt, first-line-indent: 0pt, justify: true)
               #if items.len() > 0 {
                 // 字典形态：对应 threeparttable 默认的 tablenotes 版式——标签位于左缘内缩 0.8em 处，
-                // 正文与续行都从 1.5em 起。标签装进 0.88em 高的盒子里，避免上标撑高首行行框；
+                // 正文与续行都从 1.5em 起。标签装进 0.7em 宽的盒子里，避免上标撑高首行行框；
                 // 条与条之间的 spacing 补上段落之间缺失的行距，使所有行保持同一 13.65pt 基线网格。
                 for (mark, txt) in items {
-                  par(spacing: 0.2em)[#h(-0.7em)#box(height: 0.88em)[#super(mark)]#h(0.3em)#txt]
+                  par(spacing: 0.2em)[#h(-0.7em)#box(width: 0.7em)[#move(dy: -0.3em, text(0.7em, mark))]#txt]
                 }
               } else {
                 // 内容形态：整体说明，自动加“注：”前缀，正文与续行缩进 2.5em
@@ -111,6 +112,7 @@
               )
               #v(-height, weak: false)
               #note-block
+              #v(12pt)
             ]
           })
         }
@@ -128,6 +130,7 @@
 #let biaoge(caption: [未命名表格], body: [], note: none, label: none, settings: none) = {
   align(center)[
     // 续表标题在表头中绘制，保留 figure 供清单和交叉引用查询。
+    #show figure.where(kind: table): set block(breakable: true)
     #show figure.where(kind: table): it => it.body
     #figure(
       kind: table,
@@ -208,3 +211,46 @@
 #let conjecture(title: none, label: none, body) = _theorem_block("猜想", title, body)
 #let axiom(title: none, label: none, body) = _theorem_block("公理", title, body)
 #let proof(body) = block(above: 6pt, below: 6pt, [ #strong[证明.]　#body #h(1fr) $square$ ])
+
+// 使用同一个主编号，每行独立定位；组后下一条公式正常递增。
+#let subequations(rows) = {
+  assert(rows.len() in range(1, 27), message: "子公式组包含 1–26 行")
+  for (i, row) in rows.enumerate() {
+    if i > 0 { equationcounter.update(n => n - 1) }
+    equation-suffix.update(numbering("a", i + 1))
+    let target = row.at("label", default: none)
+    [#math.equation(block: true, row.body.body)#target]
+  }
+  equation-suffix.update("")
+}
+
+// 每个附录单独列出文献。条目按传入次序编号，引用无需占用正文文献序号。
+#let apprefs(entries) = context {
+  assert(appendixcounter.get().first() == 50, message: "apprefs 仅用于附录")
+  let chapter = chaptercounter.get().first()
+  heading(level: 2, numbering: none, outlined: false, [参考文献])
+  set text(10.5pt)
+  set par(leading: 5.5pt, first-line-indent: 0pt, spacing: 0pt)
+  for (i, entry) in entries.enumerate() {
+    let mark = numbering("[A.1]", chapter, i + 1)
+    let target = entry.label
+    [
+      #figure(
+        kind: "appref", supplement: [文献], outlined: false, numbering: _ => mark,
+        block(above: 8.5pt, below: 0pt, breakable: false, align(left,
+          grid(columns: (1cm, 1fr), mark, entry.body),
+        )),
+      )#target
+    ]
+  }
+}
+
+#let inlinecite(key, supplement: none) = {
+  show cite: set super(typographic: false, size: 1em, baseline: 0pt)
+  cite(key, supplement: supplement)
+}
+
+#let supercite(key, supplement: none) = {
+  show cite: set super(typographic: false, size: 0.7em, baseline: -0.45em)
+  cite(key, supplement: supplement)
+}

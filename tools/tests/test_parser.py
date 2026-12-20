@@ -53,6 +53,13 @@ class ParserTest(unittest.TestCase):
         self.assertEqual(headings[0].label, "chap:intro")
         self.assertEqual(headings[1].label, "sec:method")
 
+    def test_invalid_panel_layout(self):
+        for body in ('columns: 0, body: ((image: "a.png", caption: [A]),)',
+                     'body: ((caption: [A]),)', 'body: ()'):
+            diag = Diagnostics()
+            tp.parse_chapter("#let main = [\n#tupian(" + body + ")\n]", "t.typ", diag)
+            self.assertTrue(diag.errors)
+
     def test_layout_rules_are_warnings(self):
         diag = Diagnostics()
         text = '#let main = [\n  #set align(center)\n  #show "X": [Y]\n  正文\n]'

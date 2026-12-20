@@ -60,9 +60,9 @@ def compile_project(root: Path, main_name: str, diag: Diagnostics) -> CompileRes
         if "fwrite: Invalid argument" in output:
             result.errors.append(
                 "写入 PDF 失败（文件被占用或权限不足）；请关闭 PDF 阅读器后重试")
-        if code not in (0, 1):  # 1 也是 LaTeX 报错但继续
+        if code != 0:
             result.errors.append(f"{cmd[0]} 返回 {code}: {output[-500:]}")
-        # bibtex 在 .aux 不存在时 returncode 可能非零，继续后续 xelatex
+        # 后续轮次仍可给出更完整的日志，但不能把失败误判为成功。
     log_path = root / f"{stem}.log"
     result.log_path = log_path
     pdf_path = root / f"{stem}.pdf"
@@ -79,7 +79,7 @@ def _parse_log(path: Path, result: CompileResult) -> None:
     for i, line in enumerate(lines):
         if line.startswith("! "):
             result.errors.append(line[2:].strip())
-        elif "LaTeX Error" in line or "Package " in line and " Error" in line:
+        elif "Undefined control sequence" in line or "LaTeX Error" in line or "Package " in line and " Error" in line:
             result.errors.append(line.strip())
         elif re.search(r"LaTeX Warning: Reference `[^']+' on page .* undefined", line):
             result.warnings.append(line.strip())

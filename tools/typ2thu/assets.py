@@ -17,7 +17,7 @@ def collect_images(blocks: list[M.Block]) -> list[tuple[str, int | None]]:
     out: list[tuple[str, int | None]] = []
     for block in blocks:
         if isinstance(block, M.Figure):
-            out.append((block.image, block.line))
+            out.extend((item.image, block.line) for item in block.panels or [block])
         elif isinstance(block, (M.BulletList, M.EnumList)):
             for item in block.items:
                 out.extend(collect_images(item.blocks))
@@ -78,8 +78,9 @@ def copy_images(images: list[tuple[str, int | None]], chapter_file: Path,
 
 def rewrite_figure_paths(blocks: list[M.Block], mapping: dict[str, str]) -> None:
     for block in blocks:
-        if isinstance(block, M.Figure) and block.image in mapping:
-            block.image = mapping[block.image]
+        if isinstance(block, M.Figure):
+            for item in block.panels or [block]:
+                item.image = mapping.get(item.image, item.image)
         elif isinstance(block, (M.BulletList, M.EnumList)):
             for item in block.items:
                 rewrite_figure_paths(item.blocks, mapping)

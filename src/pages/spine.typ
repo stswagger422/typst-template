@@ -1,12 +1,12 @@
 #import "../styles/fonts.typ": 字号
 
-#let spine(字体, 论文题目_书脊, 作者名) = {
+#let spine(字体, 论文题目_书脊, 作者名, family, size) = {
   set align(top + left)
-  set text(字号.小四, font: 字体.宋体)
+  set text(size, font: 字体.at(family, default: family))
   [
     #set page(margin: (x: 1cm, y: 5.5cm))
     //#place(rect( width: 100%,height: 100%,)) //显示页边距
-    #set text(字号.小三, font: 字体.仿宋)
+    #set text(size, font: 字体.at(family, default: family))
     #set align(top + left)
 
     #let r(c) = if (c.contains(regex("[[:ascii:]]"))) {
@@ -29,7 +29,7 @@
     #set align(bottom + right)
     #move(dx: -0.5cm, dy: 0em, rotate(90deg, origin: (right + bottom))[
       #set align(left)
-      #set text(字号.小四, font: 字体.宋体)
+      #set text(size, font: 字体.at(family, default: family))
       #box(width: 5em, stack(
         dir: ltr,
         ..作者名

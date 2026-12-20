@@ -1,4 +1,4 @@
-#import "src/pages/committee.typ": committee
+#import "src/pages/committee.typ": committee, authorization
 // thu-thesis.typ - 清华大学学位论文 Typst 模板核心库
 // --------------------------------------------------
 // 本模板遵循《清华大学研究生学位论文写作指南 (202605)》
@@ -224,6 +224,12 @@
 #import "src/pages/abstract.typ": abstracts
 
 #let chapter_conf(
+  图编号分隔符: ".",
+  表编号分隔符: ".",
+  公式编号分隔符: ".",
+  数学字体: auto, // 可填 "Cambria Math"、"Latin Modern Math" 或 "New Computer Modern Math"
+  数学风格: "GB", // GB、ISO、TeX
+  引用样式: "上标", // 上标、行内
   字体: Win字体,
   参考文献格式: "gb-7714-2015-numeric",
   doc: none,
@@ -251,7 +257,13 @@
   }
 
   // 2. 编号规则（章节/图表/公式编号均按章编号，符合写作指南）
+  if 数学字体 != auto { 字体 = 字体 + (数学: 数学字体) }
+  assert(数学风格 in ("GB", "ISO", "TeX"))
+  assert(引用样式 in ("上标", "行内"))
+  assert((图编号分隔符, 表编号分隔符, 公式编号分隔符).all(v => v in (".", "-")))
+  separators.update((figure: 图编号分隔符, table: 表编号分隔符, equation: 公式编号分隔符))
   show: numbered-document.with(字体)
+  show: math-style.with(数学风格, 引用样式, 参考文献格式)
 
   // 3. 标题样式（视作完整论文环境，启用按章重置计数与右页起章）
   show heading: it => heading_style_handler(it, 字体, is_full_thesis: true, pagebreakToRight: pagebreakToRight)
@@ -262,7 +274,7 @@
     first-line-indent: (amount: 2em, all: true),
     justify: true,
     leading: 8pt, // 12pt字号 + 8pt行间距 = 20pt固定行距
-    spacing: 10pt
+    spacing: 8pt
   )
   set text(字号.小四, font: 字体.宋体)
   set page(
@@ -326,7 +338,23 @@
   参考文献格式: "gb-7714-2015-numeric", // 推荐使用国标格式
   文献库: "ref.bib",
   目录深度: 3,
+  输出模式: "自动", // 自动沿用双面打印，也可设为“打印”或“电子”
+  书脊作者: auto,
+  书脊字体: "仿宋",
+  书脊字号: auto, // 学位默认值或长度，如 15pt
+  图编号分隔符: ".",
+  表编号分隔符: ".",
+  公式编号分隔符: ".",
+  数学字体: auto, // 可填 "Cambria Math"、"Latin Modern Math" 或 "New Computer Modern Math"
+  数学风格: "GB", // GB、ISO、TeX
+  引用样式: "上标", // 上标、行内
+  公式清单: false,
+  附录图表入清单: false,
   生成书脊: false,
+  联合导师: none,
+  联合导师_英: none,
+  密级: "",
+  保密年限: 0,
   双面打印: false,
   盲审版本: false,
   插图清单: true,
@@ -339,6 +367,10 @@
   others: none, // 包含摘要、致谢等前言后记内容
   doc: none, // 论文正文内容
 ) = {
+  assert(输出模式 in ("自动", "电子", "打印"))
+  if 输出模式 != "自动" { 双面打印 = 输出模式 == "打印" }
+  assert(副导师 == none or 联合导师 == none, message: "副导师和联合导师只能填写一位")
+  assert(密级 == "" or 保密年限 > 0, message: "请填写保密年限")
   let pagebreakToRight = () => context {
     if not 右页起章 {
       pagebreak(weak: true)
@@ -368,6 +400,7 @@
       if chaptersBefore != () and not blank-before-body() {
         move(dy: -0.35cm, [
           #set align(center)
+          #set par(spacing: 0pt, first-line-indent: 0pt)
           #set text(字号.五号, font: 字体.宋体)
           #if currentChapNumber > 0 and chaptersBefore.last().numbering != none {
             chinesenumbering(currentChapNumber) + h(1em)
@@ -393,7 +426,13 @@
 
   set text(字号.一号, font: 字体.宋体, lang: "zh")
   set align(center + horizon)
+  if 数学字体 != auto { 字体 = 字体 + (数学: 数学字体) }
+  assert(数学风格 in ("GB", "ISO", "TeX"))
+  assert(引用样式 in ("上标", "行内"))
+  assert((图编号分隔符, 表编号分隔符, 公式编号分隔符).all(v => v in (".", "-")))
+  separators.update((figure: 图编号分隔符, table: 表编号分隔符, equation: 公式编号分隔符))
   show: numbered-document.with(字体)
+  show: math-style.with(数学风格, 引用样式, 参考文献格式)
   set list(indent: 2em)
   set enum(indent: 2em)
 
@@ -418,13 +457,16 @@
     导师_英 = "Anonymous"
     副导师 = none
     副导师_英 = none
+    联合导师 = none
+    联合导师_英 = none
   }
-  cover-zh(字体, 论文题目, 副标题, 院系, 学位类型, 专业, 作者名, 导师, 副导师, 日期)
+  cover-zh(字体, 论文题目, 副标题, 院系, 学位类型, 学位名称, 专业, 作者名, 导师, 副导师, 日期, 联合导师, 密级, 保密年限)
 
   let next-front-page() = pagebreak(to: if 双面打印 { "odd" } else { none })
   if 生成书脊 and not 盲审版本 {
     next-front-page()
-    spine(字体, 论文题目_书脊, 作者名)
+    let size = if 书脊字号 != auto { 书脊字号 } else if 学位层次 == "博士" { 16pt } else { 15pt }
+    spine(字体, 论文题目_书脊, if 书脊作者 == auto { 作者名 } else { 书脊作者 }, 书脊字体, size)
   }
   set align(top + left)
   set text(字号.小四, font: 字体.宋体)
@@ -432,7 +474,7 @@
 
   next-front-page()
 
-  cover-en(字体, 论文题目_英, 文章类型, 学位类型, 英文学位名, 专业_英, 作者_英, 导师_英, 副导师_英, 日期)
+  cover-en(字体, 论文题目_英, 文章类型, 学位类型, 学位名称, 英文学位名, 专业_英, 作者_英, 导师_英, 副导师_英, 日期, 联合导师_英)
 
   set page(margin: 3cm)
 
@@ -440,46 +482,23 @@
     next-front-page()
     committee(字体, 指导小组名单, 公开评阅人名单, 答辩委员会名单)
 
-    // 关于学位论文使用授权的说明
-    set par(justify: true)
     next-front-page()
-    [
-      #set align(left + top)
-      //#show heading: set text(字号.二号, font: 字体.黑体)
-      //#heading(numbering: none, outlined: false, [关于学位论文使用授权的说明])
-      #[
-        #set align(center)
-        #v(39pt)
-        #text(字号.二号, font: 字体.黑体)[关于学位论文使用授权的说明]
-        #v(25pt)
-      ]
-
-      #set text(字号.四号)
-      #set par(justify: true, leading: 1em, spacing: 14pt)
-
-      #others.授权
-
-      #v(23pt)
-      #set text(字号.小四)
-      #h(32pt) 作者签名：\_\_\_\_\_\_\_\_\_\_\_\_　　　　导师签名：\_\_\_\_\_\_\_\_\_\_\_\_
-      #v(16pt)
-      #h(32pt) 日　　期：\_\_\_\_\_\_\_\_\_\_\_\_　　　　日　　期：\_\_\_\_\_\_\_\_\_\_\_\_
-    ]
-    }
+    authorization(字体, others.授权)
+  }
 
   // 中文摘要
 
   if 双面打印 { pagebreak(to: "odd", weak: true) }
   set page(numbering: "I")
   counter(page).update(1)
-  set par(leading: 8pt, spacing: 0pt, justify: true, first-line-indent: (amount: 2em, all: true))
+  set par(leading: 8pt, spacing: 8pt, justify: true, first-line-indent: (amount: 2em, all: true))
 
   abstracts(字体, others, 关键词, 关键词_英)
   set par(first-line-indent: 0pt)
-  contents-pages(字体, 目录深度, 插图清单, 附表清单, 合并图表清单, 代码清单)
+  contents-pages(字体, 目录深度, 插图清单, 附表清单, 合并图表清单, 代码清单, 公式清单, 附录图表入清单)
   if 符号表 and others.符号和缩略语 != [] {
     heading(numbering: none, outlined: true, "符号和缩略语说明")
-    show terms.item: it => grid(columns: (8em, 1fr), inset: (y: 4pt), it.term, it.description)
+    show terms.item: it => grid(columns: (8em, 1fr), it.term, it.description)
     others.符号和缩略语
   }
 
@@ -518,28 +537,57 @@
   }
 
   if not 盲审版本 {
-    closing-pages(字体, others)
+    closing-pages(字体, others, confidential: 密级 != "")
   }
 }
 
-#let tupian(body: none, width: 70%, caption: [未命名图片], legend: none, label: none, settings: none) = {
+#let tupian(
+  body: none, width: auto, caption: [未命名图片], legend: none,
+  label: none, settings: none, columns: 2, column-gutter: 12pt, row-gutter: 10pt,
+) = {
+  let grouped = type(body) == array
+  let size = if width != auto { width } else if grouped { 100% } else { 70% }
+  let visual = if grouped {
+    assert(body.len() in range(1, 27), message: "每组需要 1 至 26 幅子图")
+    assert(type(columns) == int and columns > 0, message: "columns 必须为正整数")
+    let n = calc.min(columns, body.len())
+    block(width: size, grid(
+      columns: (1fr,) * n,
+      column-gutter: column-gutter,
+      row-gutter: row-gutter,
+      align: center + bottom,
+      ..body.enumerate().map(((i, panel)) => {
+        let letter = numbering("(a)", i + 1)
+        let target = panel.at("label", default: none)
+        let panel-width = panel.at("width", default: 100%)
+        [
+          #figure(
+            kind: "subfigure", supplement: [图], outlined: false,
+            numbering: _ => letter,
+            [
+              #set align(center)
+              #set par(first-line-indent: 0pt, spacing: 0pt, leading: 2pt)
+              #image(panel.image, width: panel-width)
+              #v(4pt)
+              #text(11pt)[#letter #panel.caption]
+            ],
+          )#target
+        ]
+      }),
+    ))
+  } else {
+    image(body, width: size)
+  }
   align(center)[
     #block(breakable: false)[
-      #figure(
-        image(body, width: width),
-        caption: caption,
-      ) #label
+      #figure(kind: image, visual, caption: caption)#label
       #if legend != none {
-        v(-12pt)
+        v(-6pt)
         set align(left)
-        set par(justify: true)
+        set par(justify: true, first-line-indent: 0pt, leading: 2.1pt, spacing: 0pt)
         text(10.5pt)[#legend]
         v(12pt)
       }
     ]
   ]
 }
-
-// --- 算法与定理辅助函数 ---
-// 调用形式是 Typst → LaTeX 转换器的契约，详见 CONVERSION.md。
-// 说明：Typst 侧只做基本排版，正式编号与格式以 thuthesis LaTeX 输出为准。

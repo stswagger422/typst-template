@@ -26,7 +26,9 @@ from .model import (
     Emph,
     EnumList,
     Equation,
+    SubEquations, AppendixReferences,
     Figure,
+    Subfigure,
     Footnote,
     Heading,
     Inline,
@@ -120,7 +122,7 @@ LABEL_TAIL_RE = re.compile(r"\s*<([^<>]+)>\s*$")
 BLOCK_MATH_RE = re.compile(r"^[ \t]*\$[ \t]")
 
 BLOCK_FUNCS = {
-    "figure", "tupian", "biaoge", "three_line_table",
+    "subequations", "apprefs", "figure", "tupian", "biaoge", "three_line_table",
     "algorithm", "theorem", "lemma", "definition", "proof", "corollary",
     "remark", "proposition", "assumption", "example", "exercise", "problem",
     "conjecture", "axiom", "pagebreak", "bibliography", "heading",
@@ -129,7 +131,7 @@ BLOCK_FUNCS = {
 
 INLINE_FUNCS = {
     "footnote", "link", "super", "sub", "strong", "emph", "raw", "text",
-    "cite", "h", "v", "linebreak", "sym", "lorem", "emoji",
+    "cite", "inlinecite", "supercite", "h", "v", "linebreak", "sym", "lorem", "emoji",
 }
 
 THEOREM_KINDS = {"theorem", "lemma", "definition", "proof", "corollary",
@@ -474,6 +476,24 @@ class TypstParser:
     def value_to_block(self, name: str, val: Value, label: str | None,
                        line_no: int) -> Block | None:
         if isinstance(val, CallVal):
+            if name in ("subequations", "apprefs"):
+                items = array_items(val.args[0]) if val.args else []
+                if not items or (name == "subequations" and len(items) > 26):
+                    self.error(f"{name} 需要非空条目数组，子公式最多 26 行", line_no)
+                rows, entries = [], []
+                for item in items:
+                    fields = item.named if isinstance(item, ArrayVal) else {}
+                    body = fields.get("body")
+                    target = label_value(fields.get("label"))
+                    if name == "subequations" and isinstance(body, MathVal):
+                        rows.append(Equation(math=body.math, label=target, line=line_no))
+                    elif name == "apprefs" and target and isinstance(body, ContentVal):
+                        entries.append((target, content_inlines(body)))
+                    else:
+                        self.error(f"请检查 {name} 的 body 和 label", line_no)
+                if name == "subequations":
+                    return SubEquations(rows=rows, line=line_no)
+                return AppendixReferences(entries=entries, line=line_no)
             if name in ("figure",):
                 return self.call_to_figure(val, label, line_no)
             if name in ("tupian",):
@@ -523,6 +543,30 @@ class TypstParser:
 
     def call_to_tupian(self, call: CallVal, label: str | None, line_no: int) -> Block:
         body = call.named.get("body") or (call.args[0] if call.args else None)
+        if isinstance(body, ArrayVal):
+            panels = []
+            if not 1 <= len(body.items) <= 26:
+                self.error("每组需要 1 至 26 幅子图", line_no)
+            for item in body.items:
+                fields = item.named if isinstance(item, ArrayVal) else {}
+                path = string_value(fields.get("image"))
+                if not path or "caption" not in fields:
+                    self.error("子图需要 image 路径和 caption 分图题", line_no)
+                    continue
+                panels.append(Subfigure(path, content_inlines(fields["caption"]),
+                                        label_value(fields.get("label")), dimension_value(fields.get("width"))))
+            cols = call.named.get("columns", NumberVal(value=2))
+            if not isinstance(cols, NumberVal) or cols.unit or cols.value < 1 or int(cols.value) != cols.value:
+                self.error("columns 必须为正整数", line_no)
+                cols = NumberVal(value=2)
+            return Figure(
+                panels=panels, columns=min(int(cols.value), len(panels)),
+                width=dimension_value(call.named.get("width")),
+                column_gap=dimension_value(call.named.get("column-gutter")) or "12pt",
+                row_gap=dimension_value(call.named.get("row-gutter")) or "10pt",
+                caption=content_inlines(call.named.get("caption")),
+                legend=content_inlines(call.named.get("legend")),
+                label=label or label_value(call.named.get("label")), line=line_no)
         if isinstance(body, StringVal):
             path = body.value
         elif isinstance(body, CallVal) and body.name == "image":
@@ -843,11 +887,7 @@ class TypstParser:
                         if close > j:
                             supplement = self.parse_inlines_range(j + 1, close)
                             j = close + 1
-                    out.append(Reference(name=name, line=self.src.line_of(i)))
-                    if supplement:
-                        # 补充文字暂存到 Reference 的附加字段不可行，直接作为后续文本
-                        out.append(Text(text=" ", line=self.src.line_of(i)))
-                        out.extend(supplement)
+                    out.append(Reference(name=name, supplement=supplement, line=self.src.line_of(i)))
                     i = j
                     continue
             if ch == "#":
@@ -1153,7 +1193,7 @@ class TypstParser:
                 if val.named:
                     self.warning("text(...) 的字体/字号参数已忽略，排版交给 LaTeX 模板", line_no)
                 return children
-            if n == "cite":
+            if n in ("cite", "inlinecite", "supercite"):
                 key = ""
                 if val.args:
                     a = val.args[0]
@@ -1161,7 +1201,8 @@ class TypstParser:
                         key = a.name
                     elif isinstance(a, StringVal):
                         key = a.value
-                return [Citation(key=key, line=line_no)]
+                suffix = val.named.get("supplement") or (val.args[1] if len(val.args) > 1 else None)
+                return [Citation(key=key, style=n, supplement=content_inlines(suffix), line=line_no)]
             if n == "h":
                 return [Text(text=" ", line=line_no)]
             if n == "v":

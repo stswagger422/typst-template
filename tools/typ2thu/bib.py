@@ -53,11 +53,33 @@ def find_entry_spans(text: str) -> list[tuple[int, int, str]]:
     return spans
 
 
+def field_start(body: str, name: str) -> int | None:
+    """Locate an assignment after a top-level comma, including compact exports."""
+    pattern = re.compile(rf"\s*{re.escape(name)}\s*=\s*", re.I)
+    depth = 0
+    quoted = escaped = False
+    for i, char in enumerate(body):
+        if escaped:
+            escaped = False
+        elif char == "\\":
+            escaped = True
+        elif char == '"' and not depth:
+            quoted = not quoted
+        elif char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+        elif char == "," and not quoted and not depth:
+            match = pattern.match(body, i + 1)
+            if match:
+                return match.end()
+    return None
+
+
 def get_field(body: str, name: str) -> str | None:
-    m = re.search(rf"(?mi)^\s*{re.escape(name)}\s*=\s*", body)
-    if not m:
+    i = field_start(body, name)
+    if i is None:
         return None
-    i = m.end()
     while i < len(body) and body[i] in " \t\r\n":
         i += 1
     if i >= len(body):
@@ -84,7 +106,7 @@ def get_field(body: str, name: str) -> str | None:
 
 
 def has_field(body: str, name: str) -> bool:
-    return re.search(rf"(?mi)^\s*{re.escape(name)}\s*=", body) is not None
+    return field_start(body, name) is not None
 
 
 def normalize_bib(text: str) -> tuple[str, list[str]]:
@@ -103,6 +125,19 @@ def normalize_bib(text: str) -> tuple[str, list[str]]:
         close_ch = "}" if open_ch == "{" else ")"
         body = entry[open_pos + 1:-1]
         additions: list[str] = []
+        kind = entry[1:open_pos].strip().lower()
+        if kind in ("report", "thesis"):
+            # ThuThesis 7.7.1's BST otherwise treats these BibLaTeX types as [Z].
+            target = "techreport"
+            if kind == "thesis":
+                degree = (get_field(body, "type") or "").lower()
+                target = "mastersthesis" if "master" in degree or degree == "mathesis" or "硕士" in degree else "phdthesis"
+                institution = get_field(body, "institution")
+                if institution and not has_field(body, "school"):
+                    additions.append(f"school = {{{institution}}}")
+            entry = "@" + target + entry[open_pos:]
+            open_pos = len(target) + 1
+            notes.append(f"{key}: @{kind} → @{target}")
         if not has_field(body, "journal"):
             val = get_field(body, "journaltitle")
             if val:

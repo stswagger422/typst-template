@@ -1,29 +1,15 @@
+#let citation-style = state("thu-cite-style", "上标")
 #import "fonts.typ": *
 #import "../numbering.typ": *
 
 #let numbered-document(字体, doc) = {
   set heading(numbering: chinesenumbering)
-  set figure(
-    numbering: (..nums) => context {
-      let loc = here()
-      if appendixcounter.at(loc).first() < 10 {
-        numbering("1.1", chaptercounter.at(loc).first(), ..nums)
-      } else {
-        numbering("A.1", chaptercounter.at(loc).first(), ..nums)
-      }
-    },
-  )
-  set math.equation(
-    numbering: (..nums) => context {
-      let loc = here()
-      set text(font: 字体.宋体)
-      if appendixcounter.at(loc).first() < 10 {
-        numbering("(1.1)", chaptercounter.at(loc).first(), ..nums)
-      } else {
-        numbering("(A.1)", chaptercounter.at(loc).first(), ..nums)
-      }
-    },
-  )
+  set figure(numbering: n => context object-number(here(), "figure", n))
+  show figure.where(kind: table): set figure(numbering: n => context object-number(here(), "table", n))
+  set math.equation(numbering: n => context {
+    set text(font: 字体.宋体)
+    object-number(here(), "equation", n, suffix: equation-suffix.get())
+  })
   doc
 }
 
@@ -75,6 +61,10 @@
   // 4. 由文献网格分隔编号与正文
   show bibliography: set text(字号.五号, font: 字体.宋体, top-edge: 0.8em, bottom-edge: -0.2em)
   show bibliography: set grid(row-gutter: 8.5pt, column-gutter: 0pt)
+  show bibliography: it => {
+    show grid.cell.where(x: 0): cell => box(width: 1cm - 0.65em, cell)
+    it
+  }
   show bibliography: set par(
     leading: 5.5pt,
     spacing: 8.5pt,
@@ -85,18 +75,19 @@
     #set align(center)
     #if not it.has("kind") {
       it
-    } else if it.kind == image {
+    } else if it.kind in ("subfigure", "appref") {
       it.body
-      [
-        #set text(11pt)
-        #v(6pt) // 图题段前 6pt
-        #it.caption
-        #v(12pt) // 图题段后 12pt
-      ]
+    } else if it.kind == image {
+      set par(first-line-indent: 0pt, spacing: 0pt, leading: 2.2pt)
+      it.body
+      if it.caption != none {
+        block(above: 0pt, below: 0pt, inset: (top: 6pt, bottom: 12pt), text(11pt, it.caption))
+      }
     } else if it.kind == table {
       set text(11pt)
+      set par(first-line-indent: 0pt, spacing: 0pt, leading: 2.2pt)
       if it.caption != none {
-        block(above: 12pt, below: 6pt, sticky: true, it.caption)
+        block(above: 0pt, below: 0pt, inset: (top: 12pt, bottom: 6pt), sticky: true, it.caption)
       }
       it.body
     } else if it.kind == "code" {
@@ -121,27 +112,25 @@
       let el = it.element
       let el_loc = el.location()
       if el.func() == math.equation {
-        // Handle equations
-        link(el_loc, [
-          式
-          #chinesenumbering(
-            chaptercounter.at(el_loc).first(),
-            equationcounter.at(el_loc).first(),
-            location: el_loc,
-            brackets: true,
-          )
-        ])
+        link(el_loc, [式#equation-number(el)])
       } else if el.func() == figure {
         // Handle figures
-        if el.kind == image {
+        if el.kind == "appref" {
+          let ref = link(el_loc, (el.numbering)(1))
+          if citation-style.at(el_loc) == "行内" { ref } else { super(ref) }
+        } else if el.kind == "subfigure" {
+          let parent = query(figure.where(kind: image).before(el_loc)).last().location()
+          let num = chinesenumbering(chaptercounter.at(parent).first(), imagecounter.at(parent).first(), location: parent, kind: "figure")
+          link(el_loc, [图#num#((el.numbering)(1))])
+        } else if el.kind == image {
           link(el_loc, [
             图
-            #chinesenumbering(chaptercounter.at(el_loc).first(), imagecounter.at(el_loc).first(), location: el_loc)
+            #chinesenumbering(chaptercounter.at(el_loc).first(), imagecounter.at(el_loc).first(), location: el_loc, kind: "figure")
           ])
         } else if el.kind == table {
           link(el_loc, [
             表
-            #chinesenumbering(chaptercounter.at(el_loc).first(), tablecounter.at(el_loc).first(), location: el_loc)
+            #chinesenumbering(chaptercounter.at(el_loc).first(), tablecounter.at(el_loc).first(), location: el_loc, kind: "table")
           ])
         } else if el.kind == "code" {
           link(el_loc, [
@@ -174,7 +163,12 @@
 }
 
 #let heading_helper(it, size, above, below) = {
-  set text(size, top-edge: 0.8em, bottom-edge: -0.2em)
+  // 分项样张的标题行框包含字体上下留白；段前、段后仍按指南单独设置。
+  let fixed = it.level == 1 and it.numbering == none
+  let list-page = fixed and it.body in ([目　录], [插图清单], [附表清单], [插图和附表清单], [公式清单], [参考文献])
+  let ascent = if list-page { 8.7pt } else if fixed { 3.35pt } else { 0pt }
+  let descent = if fixed and it.body == [参考文献] { 11pt } else if list-page { 9pt } else if fixed { 7.1pt } else { 0pt }
+  set text(size, top-edge: 0.8em + ascent, bottom-edge: -0.2em - descent)
   set par(leading: if it.level == 1 { 0.2em } else { 20pt - size }, spacing: 0pt)
   block(above: 0pt, below: 0pt, inset: (top: above, bottom: below), sticky: true, {
     if it.numbering != none {
@@ -224,4 +218,47 @@
     // 四级及以下标题：小四黑体
     heading_helper(it, 字号.小四, 12pt, 6pt)
   }
+}
+
+#let numeric-citation(it) = {
+  // CSL 为每个序号和分隔符分别生成 super，保留原序号的超链接。
+  show super: part => {
+    let value = part.body.at("text", default: "")
+    if value == "–" {
+      show "–": "-"
+      part
+    } else if value == "," {
+      context {
+        let left = query(selector(<thu-csl-token>).before(here())).at(-1, default: none)
+        let right = query(selector(<thu-csl-token>).after(here())).at(0, default: none)
+        if left != none and right != none and left.value.contains(regex("^[0-9]+$")) and right.value.contains(regex("^[0-9]+$")) and int(right.value) == int(left.value) + 1 {
+          show ",": "-"
+          part
+        } else { part }
+      }
+    } else {
+      [#metadata(value)<thu-csl-token>]
+      part
+    }
+  }
+  it
+  if it.supplement != none { super(it.supplement) }
+}
+
+#let math-style(style, citation, bib-style, doc) = {
+  show cite: it => if bib-style == "gb-7714-2015-numeric" and it.form == "normal" and it.style == auto { numeric-citation(it) } else { it }
+  citation-style.update(citation)
+  show cite: set super(typographic: false, size: 1em, baseline: 0pt) if citation == "行内"
+  show math.equation: eq => {
+    show regex("[Α-Ω]"): it => if style == "TeX" { math.upright(it) } else { math.italic(it) }
+    show "∂": it => if style == "TeX" { math.italic(it) } else { math.upright(it) }
+    show "≤": it => if style == "GB" { sym.lt.eq.slant } else { it }
+    show "≥": it => if style == "GB" { sym.gt.eq.slant } else { it }
+    show "…": it => if style == "GB" { sym.dots.h.c } else { it }
+    show "ℜ": it => if style == "TeX" { it } else { math.op("Re") }
+    show "ℑ": it => if style == "TeX" { it } else { math.op("Im") }
+    show "∫": it => if style == "ISO" { math.limits(it) } else { it }
+    eq
+  }
+  doc
 }

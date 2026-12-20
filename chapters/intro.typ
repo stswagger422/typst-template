@@ -81,6 +81,8 @@
 
   在你的内容管理软件（推荐Zotero，搭配Better BibTeX插件）中将文献库导出为BibLaTeX格式，粘贴到 `ref.bib` 中，然后在正文中使用 `@` 来引用即可。例如：我在此引用两篇AlphaFold的论文 @AF2 @AF3。
 
+  句中提及文献时可写作“文献 #inlinecite(<AF2>) 给出了预测方法”，句末可用上标引用#supercite(<AF3>)。
+
   Zotero导出时，如果引文期刊名称需要缩写，请勾选使用缩写的期刊名。
 
   引用文献的格式可以在 `metadata.typ` 中设置。详见 https://typst.app/docs/reference/model/bibliography/#parameters-style
@@ -93,4 +95,4 @@
 ]
 
 #main
-#bibliography("../" + settings.文献库, style: settings.参考文献格式)
+#bilingual-bibliography(read("../" + settings.文献库, encoding: none), full: false, style: settings.参考文献格式)

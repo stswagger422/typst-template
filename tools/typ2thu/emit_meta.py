@@ -115,6 +115,8 @@ def emit_thusetup(settings: dict, profile: Profile, emitter: LatexEmitter,
         # 即使为空也写入，覆盖 thusetup.tex 示例里的值
         fields.append((latex_key, text))
 
+    if value_plain(settings.get("学位名称")) == "工程硕士" and value_plain(settings.get("学位类型")) == "专业":
+        mmap["专业"] = "engineering-field"
     mapped("论文题目", required=True)
     mapped("论文题目_英")
     mapped("院系")
@@ -127,6 +129,14 @@ def emit_thusetup(settings: dict, profile: Profile, emitter: LatexEmitter,
     mapped("导师_英")
     mapped("副导师", lambda v: escape_latex(split_supervisor(value_plain(v), diag)))
     mapped("副导师_英")
+    if value_plain(settings.get("联合导师")) and value_plain(settings.get("副导师")):
+        diag.error("副导师和联合导师只能填写一位")
+    co = value_plain(settings.get("联合导师"))
+    fields.append(("co-supervisor", escape_latex(split_supervisor(co, diag))))
+    fields.append(("co-supervisor*", escape_latex(value_plain(settings.get("联合导师_英")))))
+    if value_plain(settings.get("密级")):
+        fields.append(("secret-level", escape_latex(value_plain(settings["密级"]))))
+        fields.append(("secret-year", escape_latex(value_plain(settings.get("保密年限")))))
     mapped("日期", lambda v: escape_latex(value_plain(v)), skip_empty=True)
 
     degree_category = value_plain(settings.get("学位名称")) or d.get("degree_category") or ""
@@ -140,6 +150,33 @@ def emit_thusetup(settings: dict, profile: Profile, emitter: LatexEmitter,
     # 显式覆盖 thusetup.tex 示例中的书脊/副导师开关
     spine = _truthy(settings.get("生成书脊"), d.get("include_spine", False))
     fields.append(("include-spine", "true" if spine and not is_blind(settings) else "false"))
+    if spine and not is_blind(settings):
+        for key, field in (("论文题目_书脊", "spine-title"), ("书脊作者", "spine-author")):
+            if value_plain(settings.get(key)):
+                fields.append((field, escape_latex(value_plain(settings[key]))))
+        size = value_plain(settings.get("书脊字号"))
+        if not size:
+            size = "15pt" if value_plain(settings.get("学位层次")) == "硕士" else "16pt"
+        family = {"宋体": r"\songti", "黑体": r"\heiti", "仿宋": r"\fangsong", "楷体": r"\kaishu"}
+        if re.fullmatch(r"\d+(\.\d+)?(pt|cm|mm|em)", size):
+            fields.append(("spine-font", family.get(value_plain(settings.get("书脊字体")), r"\fangsong")
+                           + r"\fontsize{" + size + r"}{20bp}\selectfont"))
+    for key, field in (("图编号分隔符", "figure"), ("表编号分隔符", "table"), ("公式编号分隔符", "equation")):
+        sep = value_plain(settings.get(key)) or "."
+        if sep not in (".", "-"):
+            diag.error(f"{key} 只能为 . 或 -")
+        else:
+            fields.append((field + "-number-separator", sep))
+    mode = value_plain(settings.get("输出模式"))
+    printing = mode == "打印" or (mode != "电子" and _truthy(settings.get("双面打印"), True))
+    fields.extend([("output", "print" if printing else "electronic"),
+                   ("eqn-paren-style", "full"),
+                   ("cite-style", "inline" if value_plain(settings.get("引用样式")) == "行内" else "super"),
+                   ("math-style", value_plain(settings.get("数学风格")) or "GB")])
+    math_font = {"Latin Modern Math": "lm", "New Computer Modern Math": "newcm"}.get(
+        value_plain(settings.get("数学字体")))
+    if math_font:
+        fields.append(("math-font", math_font))
     style = value_plain(settings.get("参考文献格式"))
     if style and "7714" not in style:
         diag.warning(
@@ -373,6 +410,8 @@ def emit_main(settings: dict, profile: Profile, chapter_outputs: list[str],
         # ThuThesis 7.7.1 uses 3.4 cm on the English title page (guide §2.3.2: 3.6 cm).
         r"\makeatletter",
         r"\patchcmd{\thu@titlepage@en}{3.4cm}{3.6cm}{}{\PackageWarning{typ2thu}{Check English cover margins}}",
+        # The dedicated 202605 authorization sheet supersedes the full example.
+        r"\patchcmd{\thu@copyright@page@graduate}{其中包括：}{其中包括但不限于：}{}{\PackageWarning{typ2thu}{Check authorization wording}}",
         r"\makeatother",
         "",
         "\\begin{document}",
@@ -384,7 +423,18 @@ def emit_main(settings: dict, profile: Profile, chapter_outputs: list[str],
         "\\frontmatter",
         f"\\input{{{data_dir}/abstract}}",
         "\\tableofcontents",
+        # Preserve the active hyperref contents handler for ThuThesis appendix lists.
+        r"\makeatletter\let\ttl@contentsline\contentsline\makeatother",
     ]
+    if kind == "professional" and value_plain(settings.get("学位名称")) == "工程博士":
+        idx = lines.index(r"\makeatother")
+        lines[idx:idx] = [
+            r"\patchcmd{\thu@titlepage@info}{专业领域}{类别}{}{\PackageWarning{typ2thu}{Check engineering category}}",
+            r"\patchcmd{\thu@titlepage@en@graduate@professional}{\thu@titlepage@en@degree}"
+            r"{\thu@titlepage@en@degree\ifx\thu@professional@field@en\empty\else in\par"
+            r"{\sffamily\bfseries\thu@professional@field@en\par}\let\thu@professional@field@en\empty\fi}"
+            r"{}{\PackageWarning{typ2thu}{Check engineering field}}",
+        ]
     figures = _truthy(settings.get("插图清单"), True)
     tables = _truthy(settings.get("附表清单"), True)
     if figures and tables and _truthy(settings.get("合并图表清单"), False):
@@ -394,6 +444,8 @@ def emit_main(settings: dict, profile: Profile, chapter_outputs: list[str],
             lines.append("\\listoffigures")
         if tables:
             lines.append("\\listoftables")
+    if _truthy(settings.get("公式清单"), False):
+        lines.extend([r"\makeatletter", r"\thu@listof{equation}", r"\makeatother"])
     if "denotation" in available and _truthy(settings.get("符号表"), True):
         lines.append(f"\\input{{{data_dir}/denotation}}")
     lines.extend(["", "\\mainmatter"])
@@ -407,6 +459,8 @@ def emit_main(settings: dict, profile: Profile, chapter_outputs: list[str],
         "",
         "\\appendix",
     ])
+    if _truthy(settings.get("附录图表入清单"), False):
+        lines.append(r"\thusetup{appendix-figure-in-lof=true}")
     if "appendix" in available:
         lines.append(f"\\input{{{data_dir}/appendix}}")
     if "acknowledgements" in available:

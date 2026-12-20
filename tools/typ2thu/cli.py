@@ -17,7 +17,7 @@ from .compile import compile_project
 from .config import load_config
 from .emit_latex import EmitContext, LabelRegistry, LatexEmitter
 from .emit_meta import (
-    is_blind, value_plain,
+    is_blind, value_plain, _truthy,
     emit_abstract, emit_acknowledgements, emit_appendix, emit_chapter,
     emit_committee, emit_denotation, emit_main, emit_resume, emit_simple_env,
     emit_thusetup,
@@ -120,7 +120,7 @@ def main(argv: list[str] | None = None) -> int:
         other = {k: v for k, v in other.items() if k in ("摘要", "摘要_英", "符号和缩略语", "附录")}
         for key in ("作者名", "导师", "作者_英", "导师_英"):
             settings[key] = tp.StringVal(value="Anonymous" if key.endswith("_英") else "匿名")
-        for key in ("副导师", "副导师_英", "指导小组名单", "公开评阅人名单", "答辩委员会名单"):
+        for key in ("副导师", "副导师_英", "联合导师", "联合导师_英", "书脊作者", "指导小组名单", "公开评阅人名单", "答辩委员会名单"):
             settings.pop(key, None)
 
     chapters: list[tuple[Path, list]] = []
@@ -167,6 +167,8 @@ def main(argv: list[str] | None = None) -> int:
         registry.collect(appendix_content.blocks, "appendix", appendix=True)
 
     emitter = LatexEmitter(registry, diag, bib_keys)
+    emitter.list_equations = _truthy(settings.get("公式清单"), False)
+    emitter.inline_citations = value_plain(settings.get("引用样式")) == "行内"
 
     # ---------------------------------------------------------- 生成文本
     data_dir = cfg.out_data_dir
@@ -191,9 +193,13 @@ def main(argv: list[str] | None = None) -> int:
     res = emit_resume(other, emitter, ctx_meta)
     if res:
         outputs["resume"] = res
-    com = emit_simple_env(other, "指导教师评语", "comments", emitter, ctx_meta)
-    if com:
-        outputs["comments"] = com
+    reviews = []
+    for title in ("指导教师评语", "指导小组评语", "联合指导教师评语", "评审小组评语"):
+        if title in other and other[title].blocks:
+            com = emit_simple_env(other, title, "comments", emitter, ctx_meta)
+            reviews.append(com.replace(r"\begin{comments}", r"\begin{comments}[name={" + title + "}]"))
+    if reviews:
+        outputs["comments"] = "\n".join(reviews)
     resolution = emit_simple_env(other, "答辩委员会决议书", "resolution", emitter, ctx_meta)
     if resolution:
         outputs["resolution"] = resolution
@@ -392,6 +398,8 @@ def _stats(chapters, appendix_content, bib_keys: set[str]) -> dict:
             stats["figures"] += 1
         elif isinstance(block, M.Table):
             stats["tables"] += 1
+        elif isinstance(block, M.SubEquations):
+            stats["equations"] += len(block.rows)
         elif isinstance(block, M.Equation):
             stats["equations"] += 1
     for inl in _walk_inlines(blocks_list):
@@ -428,6 +436,9 @@ def _walk_inlines(blocks):
         if isinstance(block, (M.Paragraph, M.Heading)):
             yield from _walk_inline_list(block.content)
         elif isinstance(block, (M.Figure, M.Table, M.Algorithm)):
+            if isinstance(block, M.Figure):
+                for panel in block.panels:
+                    yield from _walk_inline_list(panel.caption)
             for attr in ("caption", "legend", "input", "output"):
                 val = getattr(block, attr, None)
                 if isinstance(val, list):

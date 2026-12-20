@@ -1,3 +1,38 @@
+// Typst 0.15 的 GB/T 数字样式从 publisher 读取学位授予单位和报告机构。
+// 只在本次渲染的 BibTeX 副本中改字段名；显式 publisher 优先。
+#let normalize-bib-fields(sources) = {
+  let raw = str(sources)
+  let entries = raw.matches(regex("(?im)^\\s*@(\\w+)\\s*[({]"))
+  if entries.len() == 0 { return sources }
+  let chunks = (raw.slice(0, entries.first().start),)
+  for (index, entry) in entries.enumerate() {
+    let end = if index + 1 < entries.len() { entries.at(index + 1).start } else { raw.len() }
+    let chunk = raw.slice(entry.start, end)
+    let kind = lower(entry.captures.first())
+    if kind in ("phdthesis", "mastersthesis", "thesis", "report", "techreport") and not chunk.contains(regex("(?i),\\s*publisher\\s*=")) {
+      let field = chunk.match(regex("(?i),\\s*(school|institution)\\s*="))
+      if field != none {
+        chunk = chunk.slice(0, field.start) + ", publisher = " + chunk.slice(field.end)
+      }
+    }
+    if kind == "patent" {
+      // CSL 不输出专利的 location。保留原号，优先采用显式国别。
+      let number = chunk.match(regex("(?i),\\s*number\\s*=\\s*[{\"]([^{}\"]+)[}\"]"))
+      if number != none {
+        let id = number.captures.first().trim()
+        let origin = chunk.match(regex("(?i),\\s*(?:location|address)\\s*=\\s*[{\"]([^{}\"]+)[}\"]"))
+        let country = if origin != none { origin.captures.first().trim() }
+          else if id.contains(regex("^CN\\s*[0-9]")) { "中国" } else { "" }
+        if country != "" and not id.contains(regex("[,，]")) {
+          chunk = chunk.slice(0, number.start) + ", number = {" + country + ", " + id + "}" + chunk.slice(number.end)
+        }
+      }
+    }
+    chunks.push(chunk)
+  }
+  bytes(chunks.join(""))
+}
+
 /// Bilingual bibliography
 ///
 /// * Authors: csimide, OrangeX4
@@ -23,7 +58,7 @@
   // show heading.where(level: 1): set heading(bookmarked: true)
 
   if style == "gb-7714-2015-numeric" {
-    // Please fill in the remaining mapping table here
+    sources = normalize-bib-fields(sources)
     mapping = (
       (
         //"等": "et al",

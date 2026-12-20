@@ -46,10 +46,12 @@ class MathInline(Inline):
 class Reference(Inline):
     """Typst `@label`（非文献引用）。"""
     name: str = ""
+    supplement: list[Inline] | None = None
 
 
 @dataclass
 class Citation(Inline):
+    style: str = "cite"
     """Typst `@key`（文献引用），可带 supplement。"""
     key: str = ""
     supplement: list["Inline"] | None = None
@@ -136,9 +138,27 @@ class Equation(Block):
 
 
 @dataclass
+class SubEquations(Block):
+    rows: list[Equation] = field(default_factory=list)
+
+
+@dataclass
+class AppendixReferences(Block):
+    entries: list[tuple[str, list[Inline]]] = field(default_factory=list)
+
+
+@dataclass
 class RawBlock(Block):
     text: str = ""
     lang: str = ""
+
+
+@dataclass
+class Subfigure:
+    image: str
+    caption: list[Inline]
+    label: str | None = None
+    width: str | None = None
 
 
 @dataclass
@@ -148,6 +168,10 @@ class Figure(Block):
     caption: list[Inline] = field(default_factory=list)
     legend: list[Inline] | None = None
     label: str | None = None
+    panels: list[Subfigure] = field(default_factory=list)
+    columns: int = 2
+    column_gap: str = "12pt"
+    row_gap: str = "10pt"
 
 
 @dataclass

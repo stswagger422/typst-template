@@ -36,6 +36,24 @@ class EmitTest(unittest.TestCase):
         self.assertIn("\\section{方法}", self.latex)
         self.assertIn("\\label{sec:method}", self.latex)
 
+    def test_citation_page_outside_brackets(self):
+        source = "#let main = [\n见 @AF2[15-17] 以及 #inlinecite(<AF3>, supplement: [29])。\n]"
+        blocks = tp.parse_chapter(source, "pages.typ", self.diag)
+        tex = self.emitter.emit_blocks(blocks, EmitContext(bib_keys=self.bib_keys))
+        self.assertIn(r"\cite{AF2}\textsuperscript{15-17}", tex)
+        self.assertIn(r"\inlinecite{AF3}\textsuperscript{29}", tex)
+
+    def test_biblatex_report_and_thesis(self):
+        from typ2thu.bib import normalize_bib
+        source = ('@report{r,title={A, year=9999},date={2025-04-01},location={北京}}\n'
+                  '@thesis{t,type={mathesis},institution={清华大学}}')
+        bib, _ = normalize_bib(source)
+        self.assertIn("@techreport{r,", bib)
+        self.assertIn("year = {2025}", bib)
+        self.assertIn("address = {北京}", bib)
+        self.assertIn("@mastersthesis{t,", bib)
+        self.assertIn("school = {清华大学}", bib)
+
     def test_citations(self):
         self.assertIn("\\cite{AF2}", self.latex)
         self.assertIn("\\cite{AF3}", self.latex)

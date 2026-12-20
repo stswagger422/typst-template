@@ -5,6 +5,7 @@ prompt.md
 !tools/template/**/*.pdf
 
 conversion-report.md
+format-report.md
 __pycache__/
 *.pyc
 

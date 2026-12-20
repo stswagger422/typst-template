@@ -105,6 +105,12 @@ profile = "thuthesis_profile.toml"
 | `#algorithm(...)` | `algorithm` + `algorithmic` |
 | `#theorem[...]` 等 | thuthesis 已定义的定理环境 |
 
+### 组合图
+
+`#tupian(body: ((image: "images/waveform.png", caption: [时域], label: <wave>), (image: "images/spectrum.png", caption: [频域], label: <freq>)), columns: 2, caption: [信号], label: <signal>)` 转换为一个 figure 下的多个 subfigure。ThuThesis 7.7.1 已加载 subcaption。总图和子图均可使用 `@` 引用，插图清单只列总图。
+
+外层 width 是组合图宽度，内层 width 是图片占列宽的比例。支持 columns、column-gutter、row-gutter 和总图 legend。列数用正整数，宽度可用百分数，间距建议用 pt 或 mm。路径和分图题请直接写在数组内，不使用循环或变量动态生成。完整示例见 [chapter1.typ](../chapters/chapter1.typ)。
+
 ### 交叉引用的写法
 
 Typst 模板的 `show ref` 会自动加“图/表/式/第x节”前缀，转换器保持一致。
@@ -203,7 +209,7 @@ thuthesis.cls 在 `amsthm` 加载时会定义这些环境；`thusetup.tex` 已�
 - `ref.bib` 复制为 `ref/refs-typst.bib`，并补齐 BibTeX 需要的别名字段：
   `journaltitle → journal`、`date → year`、`location → address`。原文件不改。
 - 配置来自 `metadata.typ` 的 `settings`。转换器按 `main.typ` 中单行的 `#import "matter/abstract.typ": 摘要, 摘要_英` 等显式导入读取内容，也兼容旧版内联 `other_contents`。授权和声明由 ThuThesis 生成。
-- `生成书脊` 优先于 profile 中的 `include_spine`。盲审时关闭书脊，匿名化封面并跳过个人材料。双面打印由 ThuThesis 自行控制。
+- `生成书脊` 优先于 profile 中的 `include_spine`。盲审时关闭书脊，匿名化封面并跳过个人材料。`输出模式` 映射至 print 或 electronic，自动模式采用 `双面打印`。
 - 缺少的字段会在
   报告里提示。`导师` 需要能拆成“姓名 职称”（或直接写成“姓名, 职称”），
   转换器输出 `{姓名, 职称}`。
@@ -211,6 +217,21 @@ thuthesis.cls 在 `amsthm` 加载时会定义这些环境；`thusetup.tex` 已�
 - `合并图表清单`、`符号表`、`右页起章` 与 Typst 共用。生成的入口文件将 ThuThesis 7.7.1 英文封面左右页边距从 3.4 cm 调为 3.6 cm，升级后若日志出现 Check English cover margins，请按指南 §2.3.2 复核。
 - 只将列在入口文件中的章节与前后置材料导入论文。盲审输出不引用个人材料，旧输出目录可能仍有先前的实名文件。分享时请检查最终 PDF。
 - 声明页使用 thuthesis 的 `\statement` 固定文本；Typst 里的 `声明` 正文不迁移。
+
+## 研究生模板扩展
+
+- 主导师、副导师、联合导师分别对应 supervisor、associate-supervisor、co-supervisor。密级与年限对应 secret-level 和 secret-year。盲审过滤姓名、书脊、名单和评语。
+- `#subequations` 转换为 amsmath 子公式组，手动换行的数学式使用 aligned。`公式清单` 由编号公式写入 loe。附录图表和公式默认排除，显式开启 `附录图表入清单` 后恢复。
+- 三类分隔符分别映射到 figure、table、equation 的 number-separator。数学风格采用 ThuThesis 的 GB、ISO 或 TeX。Latin Modern Math 与 New Computer Modern Math 对应 lm、newcm。Cambria Math 在 Typst 使用，LaTeX 采用 thusetup.tex 所选的数学字体。
+- `#inlinecite` 与 `#supercite` 可覆盖数字引用样式。附录 `#apprefs` 逐条生成独立文献，标签和编号按所在附录组织，无需额外 BibTeX 编译。
+- 评语依次生成为具名 comments 环境。简历中的各类成果使用 achievements，编号跨类别连续。
+- 编译驱动记录每次 XeLaTeX 和 BibTeX 的退出码。即使生成了 PDF，存在失败轮次也会报告失败。
+
+## 202605 分项样张
+
+- 生成入口按 03 号通用授权书修订“其中包括但不限于”。密级决定 13 号公开或涉密声明。工程博士使用“类别”及英文 in 行，早期无类别的封面留空对应字段。
+- `@AF2[15-17]`、`#inlinecite(<AF2>, supplement: [15-17])` 均将页码放在引文方括号外。不同页码的引用分开发出。
+- 在生成的 BibTeX 副本中，report 映射为 techreport，thesis 按类型映射为 mastersthesis 或 phdthesis，以保留 [R] 和 [D] 标识。原始文献库保持不变。
 
 ## thuthesis 模板升级
 

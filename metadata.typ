@@ -1,5 +1,5 @@
 ﻿// 研究生论文配置。摘要和前后置材料见 matter/。
-#import "thu-thesis.typ": Win字体, 开源字体
+#import "thu-thesis.typ": Win字体, 开源字体, 思源字体, 预览字体
 
 // 论文全局配置
 #let settings = (
@@ -27,6 +27,10 @@
   副导师: none,
   副导师_英: none,
 
+  联合导师: none, // 与副导师二选一
+  联合导师_英: none,
+  密级: "",
+  保密年限: 0,
   日期: datetime.today(),
 
   关键词: ("Typst", "清华大学", "学位论文", "工科博士", "模块化"),
@@ -60,7 +64,19 @@
   文献库: "ref.bib", // 参考文献文件路径
   目录深度: 3,
   双面打印: false, // Typst 印刷版在单面材料背后补空页
+  输出模式: "自动", // 自动沿用双面打印，也可设为“打印”或“电子”
   生成书脊: false,
+  书脊作者: auto,
+  书脊字体: "仿宋",
+  书脊字号: auto, // 学位默认值或长度，如 15pt
+  图编号分隔符: ".",
+  表编号分隔符: ".",
+  公式编号分隔符: ".",
+  数学字体: auto, // 可填 "Cambria Math"、"Latin Modern Math" 或 "New Computer Modern Math"
+  数学风格: "GB", // GB、ISO、TeX
+  引用样式: "上标", // 上标、行内
+  公式清单: false,
+  附录图表入清单: false,
   盲审版本: false,
   插图清单: true,
   附表清单: true,

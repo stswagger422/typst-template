@@ -36,3 +36,16 @@
   七号: 5.5pt,
   小七: 5pt,
 )
+
+// 自定义中文字体组合，保留正文字体所需的西文字族。
+#let 思源字体 = Win字体 + (
+  宋体: ("Times New Roman", "Noto Serif SC"),
+  黑体: ("Arial", "Noto Sans SC"),
+)
+#let 预览字体 = 思源字体 + (
+  数学: "New Computer Modern Math",
+  宋体: ("Libertinus Serif", "Noto Serif SC"),
+  楷体: ("Libertinus Serif", "Noto Serif SC"),
+  仿宋: ("Libertinus Serif", "Noto Serif SC"),
+  代码: "DejaVu Sans Mono",
+)

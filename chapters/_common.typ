@@ -5,3 +5,5 @@
 #import "../thu-thesis.typ": algorithm, theorem, lemma, definition, corollary, remark, proposition, proof
 #import "../thu-thesis.typ": assumption, example, conjecture, axiom
 #import "../metadata.typ": settings
+#import "../thu-thesis.typ": subequations, apprefs, inlinecite, supercite
+#import "../src/pages/bilingual-bibliography.typ": bilingual-bibliography

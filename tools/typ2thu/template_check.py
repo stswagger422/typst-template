@@ -53,6 +53,7 @@ PACKAGE_EXPORTS: dict[str, tuple[set[str], set[str]]] = {
     "multirow": ({"multirow"}, set()),
     "threeparttable": ({"TPTnoteLabel", "TPTnoteSettings"},
                        {"threeparttable", "tablenotes"}),
+    "subcaption": (set(), {"subfigure"}),
     "graphicx": ({"includegraphics"}, {"figure"}),
     "hyperref": ({"href", "url"}, set()),
     "natbib": ({"cite", "citep", "citet"}, set()),
@@ -143,6 +144,7 @@ def default_requirements() -> list[Requirement]:
     reqs.append(Requirement("command", "multirow", "multirow"))
     reqs.append(Requirement("command", "multicolumn"))
     reqs.append(Requirement("command", "caption*"))
+    reqs.append(Requirement("environment", "subfigure", "subcaption"))
     # 表注（thusetup.tex 已加载 threeparttable，见“表格加脚注”）
     reqs.append(Requirement("environment", "threeparttable", "threeparttable"))
     reqs.append(Requirement("environment", "tablenotes", "threeparttable"))

@@ -8,8 +8,8 @@
 #import "matter/appendix.typ": 附录
 #import "matter/acknowledgements.typ": 致谢
 #import "matter/resume.typ": 简历和成果
-#import "matter/reviews.typ": 指导教师评语, 答辩委员会决议书
-#import "matter/statements.typ": 授权, 声明
+#import "matter/reviews.typ": 指导教师评语, 指导小组评语, 联合指导教师评语, 评审小组评语, 答辩委员会决议书
+#import "matter/statements.typ": 授权, 声明, 涉密声明
 
 #let other_contents = (
   授权: 授权,
@@ -19,8 +19,12 @@
   附录: 附录,
   致谢: 致谢,
   声明: 声明,
+  涉密声明: 涉密声明,
   简历和成果: 简历和成果,
   指导教师评语: 指导教师评语,
+  指导小组评语: 指导小组评语,
+  联合指导教师评语: 联合指导教师评语,
+  评审小组评语: 评审小组评语,
   答辩委员会决议书: 答辩委员会决议书,
 )
 

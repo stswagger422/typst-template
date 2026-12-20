@@ -47,19 +47,30 @@
   }
 }
 
-#let chinesenumbering(..nums, location: none, brackets: false) = context {
-  let actual_loc = if location == none { here() } else { location }
-  if appendixcounter.at(actual_loc).first() < 50 {
-    if nums.pos().len() == 1 {
-      "第" + [#nums.pos().first()] + "章"
-    } else {
-      numbering(if brackets { "(1.1)" } else { "1.1" }, ..nums)
-    }
+// 标题层级始终使用点号。浮动体与公式读取目标处的编号设置。
+#let separators = state("thu-separators", (figure: ".", table: ".", equation: "."))
+#let object-number(loc, kind, n, suffix: "") = {
+  let chapter = chaptercounter.at(loc).first()
+  let prefix = numbering(if appendixcounter.at(loc).first() == 50 { "A" } else { "1" }, chapter)
+  let value = prefix + separators.at(loc).at(kind) + str(n) + suffix
+  if kind == "equation" { "（" + value + "）" } else { value }
+}
+
+#let chinesenumbering(..nums, location: none, kind: none) = context {
+  let loc = if location == none { here() } else { location }
+  let app = appendixcounter.at(loc).first() == 50
+  if kind != none {
+    object-number(loc, kind, nums.pos().last())
+  } else if nums.pos().len() == 1 {
+    if app { "附录" + numbering("A", ..nums) } else { "第" + str(nums.pos().first()) + "章" }
   } else {
-    if nums.pos().len() == 1 {
-      "附录" + numbering("A.1", ..nums)
-    } else {
-      numbering(if brackets { "(A.1)" } else { "A.1" }, ..nums)
-    }
+    numbering(if app { "A.1" } else { "1.1" }, ..nums)
   }
+}
+
+#let equation-suffix = state("thu-subeq", "")
+#let equation-number(eq) = {
+  let loc = eq.location()
+  let suffix = equation-suffix.at(loc)
+  object-number(loc, "equation", equationcounter.at(loc).first(), suffix: suffix)
 }

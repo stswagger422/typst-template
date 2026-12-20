@@ -53,6 +53,39 @@ class EndToEndTest(unittest.TestCase):
             for token in ("committee", "copyrightpage", "resume", "acknowledgements", "statement"):
                 self.assertNotIn(token, main_tex)
 
+    def test_graduate_options_and_equation_groups(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            source = Path(__file__).resolve().parents[2]
+            for file in ("metadata.typ", "main.typ", "ref.bib"):
+                shutil.copy(source / file, root)
+            for folder in ("matter", "chapters", "images"):
+                shutil.copytree(source / folder, root / folder)
+            path = root / "metadata.typ"
+            settings = path.read_text(encoding="utf-8").replace('分隔符: "."', '分隔符: "-"')
+            settings = settings.replace("公式清单: false", "公式清单: true")
+            settings = settings.replace('引用样式: "上标"', '引用样式: "行内"')
+            settings = settings.replace("附录图表入清单: false", "附录图表入清单: true")
+            path.write_text(settings, encoding="utf-8")
+            cfg = root / "convert.toml"
+            cfg.write_text('[paths]\ntypst_root = "."\nthuthesis_root = "out"\n'
+                           f'template_source = {toml_path(THU_SOURCE)}\n', encoding="utf-8")
+            self.assertEqual(cli_main(["--config", str(cfg), "--no-compile", "--strict"]), 0)
+            out = root / "out"
+            setup = (out / "thusetup-typst.tex").read_text(encoding="utf-8")
+            for option in ["cite-style = {inline}", "equation-number-separator = {-}",
+                           "eqn-paren-style = {full}", "output = {electronic}"]:
+                self.assertIn(option, setup)
+            main = (out / "main-typst.tex").read_text(encoding="utf-8")
+            self.assertIn("appendix-figure-in-lof=true", main)
+            chapter = (out / "data/generated/chap02.tex").read_text(encoding="utf-8")
+            for expected in [r"\begin{subequations}", r"\begin{aligned}",
+                             r"\eqref{equation:component-y}", r"\addcontentsline{loe}"]:
+                self.assertIn(expected, chapter)
+            appendix = (out / "data/generated/appendix.tex").read_text(encoding="utf-8")
+            self.assertIn(r"\ref{appref:app-guide}", appendix)
+            self.assertIn(r"\label{appref:app-guide}", appendix)
+
     def test_convert_and_compile_with_sync(self):
         with tempfile.TemporaryDirectory() as td:
             work = Path(td)
@@ -85,6 +118,15 @@ class EndToEndTest(unittest.TestCase):
             chap = (work / "data/generated/chap01.tex").read_text(encoding="utf-8")
             self.assertIn("\\cite{AF2}", chap)
             self.assertIn("\\begin{figure}", chap)
+            self.assertEqual(chap.count(r"\begin{subfigure}"), 4)
+            self.assertIn(r"\begin{minipage}{0.8\linewidth}", chap)
+            self.assertEqual(chap.count(r"\hspace{8pt}"), 2)
+            self.assertIn(r"\par\vspace{6pt}", chap)
+            self.assertIn(r"\includegraphics[width=0.75\linewidth]", chap)
+            self.assertIn(r"\ref{fig:last}", chap)
+            self.assertIn(r"\label{fig:last}", chap)
+            aux = (work / "main-typst.aux").read_text(encoding="utf-8")
+            self.assertRegex(aux, r"\\newlabel\{fig:last\}\{\{1\.2\(d\)\}")
             self.assertIn("\\begin{table}", chap)
             self.assertIn("\\begin{threeparttable}", chap)
             self.assertIn("\\begin{tablenotes}", chap)
