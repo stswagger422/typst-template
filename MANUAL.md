@@ -47,7 +47,7 @@
 
 ## 1. 概述
 
-本模板是基于 [Typst](https://typst.app/) 的清华大学研究生学位论文模板，严格遵循 **《研究生学位论文写作指南（202503）》** 编写。Typst 是一种新兴的标记式排版系统，相比 LaTeX 具有以下优势：
+本模板是基于 [Typst](https://typst.app/) 的清华大学研究生学位论文模板，参照 **《研究生学位论文写作指南（202605）》** 编写。Typst 是一种新兴的标记式排版系统，相比 LaTeX 具有以下优势：
 
 - **编译速度快**：秒级编译，无需等待
 - **语法简洁**：类 Markdown 语法，学习成本低
@@ -56,11 +56,11 @@
 
 ## 2. 环境准备
 
-在 VS Code 中安装 [Tinymist](https://marketplace.visualstudio.com/items?itemName=nvarner.typst-lsp) 扩展，即可获得语法高亮、自动补全、实时预览等功能。
+在 VS Code 中安装 [Tinymist](https://marketplace.visualstudio.com/items?itemName=myriad-dreamin.tinymist) 扩展，即可获得语法高亮、自动补全、实时预览等功能。
 
 ### 字体要求
 
-本模板默认使用 Windows 系统字体（宋体、黑体、楷体、仿宋）。在 Linux/macOS 下可切换为开源字体（Fandol 系列）：
+本模板默认使用 Windows 系统字体（宋体、黑体、楷体、仿宋、Times New Roman、Arial、Cambria Math）。在 Linux/macOS 下可切换为开源字体（Fandol 系列）：
 
 ```typst
 // 在 metadata.typ 中切换
@@ -73,7 +73,9 @@
 .
 ├── main.typ                 # 主入口文件，组织全文
 ├── thu-thesis.typ           # 模板核心库（字体、样式、辅助函数）
-├── metadata.typ             # 论文元信息与前言后记内容
+├── metadata.typ             # 用户配置
+├── matter/                  # 摘要、符号表、附录与其他材料
+├── src/                     # 字体、编号、页面和正文组件
 ├── ref.bib                  # 参考文献数据库 (BibLaTeX 格式)
 ├── guide.md                 # 快速入门指南
 ├── MAPPING.md               # 模板与写作指南详细映射表
@@ -109,7 +111,9 @@ Tinymist 扩展会在保存文件时自动编译刷新，无需手动操作。
 #let settings = (
   字体: Win字体,              // 或 开源字体
   
-  文章类型: "Thesis",         // "Thesis"(博/硕士) 或 "Dissertation"(本科)
+  学位层次: "博士",
+  学位类型: "学术",
+  学位名称: "工学博士",
   
   作者名: "某某某",
   作者_英: "Some Guy",
@@ -118,9 +122,8 @@ Tinymist 扩展会在保存文件时自动编译刷新，无需手动操作。
   论文题目_书脊: "论文题目（不含换行）",  // 用于书脊
   论文题目_英: "English Title",
   
-  副标题: "清华大学工学博士学位论文",
   院系: "计算机科学与技术系",
-  英文学位名: "Doctor of Engineering",
+  英文学位名: "Doctor of Philosophy",
   专业: "计算机科学与技术",
   专业_英: "Computer Science and Technology",
   
@@ -132,6 +135,16 @@ Tinymist 扩展会在保存文件时自动编译刷新，无需手动操作。
   日期: datetime.today(),      // 自动使用当前日期
 )
 ```
+
+学位层次决定英文封面的 Dissertation 或 Thesis。切换学位时须同步填写以下字段，专业学位的具体中英文名称以院系公布的名称为准。
+
+| 学位层次 | 学位类型 | 学位名称示例 | 英文学位名示例 |
+|---|---|---|---|
+| 博士 | 学术 | 工学博士 | Doctor of Philosophy |
+| 硕士 | 学术 | 工学硕士 | Master of Science |
+| 硕士 | 专业 | 电子信息硕士 | Master of Electronic Information |
+
+专业学位的 `专业`、`专业_英` 填专业领域，无专业领域时留空字符串。无指导小组时使用 `指导小组名单: ()`，全隐名评阅时使用 `公开评阅人名单: ()`。盲审送审稿另设 `盲审版本`。
 
 ### 关键词
 
@@ -166,36 +179,32 @@ Tinymist 扩展会在保存文件时自动编译刷新，无需手动操作。
 参考文献格式: "gb-7714-2015-numeric",  // 国标格式
 文献库: "ref.bib",
 目录深度: 3,                // 目录显示到三级标题
+双面打印: false,             // Typst 印刷版为前四部分补空白背页，正文从右页开始
+生成书脊: false,             // 两种输出共用
 盲审版本: false,             // 是否启用盲审封面
 插图清单: true,              // 是否生成插图清单
 附表清单: true,              // 是否生成附表清单
 代码清单: false,             // 是否生成代码清单
-右页起章: true,             // 章节是否从奇数页开始
+合并图表清单: false,
+符号表: true,
+右页起章: false,             // 章节是否从奇数页开始
 ```
+
+`双面打印` 仅控制 Typst 输出。启用后，前四部分各从右页开始，正文首页同样从右页开始。`右页起章` 可进一步让每章从右页开始。插图和附表清单都开启时，`合并图表清单` 可把它们排在同一个标题下。`符号表` 控制符号和缩略语说明。
 
 ### 摘要、致谢等前置后记内容
 
-在 `metadata.typ` 的 `other_contents` 中填写：
+直接修改下列文件中已有的 `#let` 内容块。关键词仍在 `metadata.typ` 的 `settings` 中配置。
 
-```typst
-#let 摘要 = [
-  本文介绍了一种基于 Typst 的清华大学学位论文模板……
-]
-
-#let 致谢 = [
-  感谢导师的悉心指导……
-]
-
-#let other_contents = (
-  授权: 授权,
-  摘要: 摘要,
-  摘要_英: 摘要_英,
-  附录: 附录,
-  致谢: 致谢,
-  声明: 声明,
-  // ...
-)
-```
+| 文件 | 内容 |
+|---|---|
+| `matter/abstract.typ` | 中文摘要、英文摘要 |
+| `matter/notation.typ` | 符号和缩略语 |
+| `matter/appendix.typ` | 附录，图片路径相对于该文件 |
+| `matter/acknowledgements.typ` | 致谢 |
+| `matter/resume.typ` | 简历和学术成果 |
+| `matter/reviews.typ` | 指导教师评语、答辩委员会决议书 |
+| `matter/statements.typ` | 授权说明、声明，LaTeX 使用 ThuThesis 内置文本 |
 
 ## 6. 编写正文
 
@@ -206,7 +215,7 @@ Tinymist 扩展会在保存文件时自动编译刷新，无需手动操作。
 ```typst
 // chapters/my_chapter.typ
 #import "_common.typ":*
-#show: doc => chapter_conf(settings, doc: doc)
+#show: doc => chapter_conf(..settings, doc: doc)
 
 #let main = [
   = 第一章标题
@@ -219,7 +228,7 @@ Tinymist 扩展会在保存文件时自动编译刷新，无需手动操作。
 ]
 
 #main
-#bibliography("../ref.bib", style: settings.参考文献格式)
+#bibliography("../" + settings.文献库, style: settings.参考文献格式)
 ```
 
 然后在 `main.typ` 中导入：
@@ -274,16 +283,48 @@ Tinymist 扩展会在保存文件时自动编译刷新，无需手动操作。
 #biaoge(
   caption: [表题],
   body: [
-    | 列1      | 列2      | 列3      |
-    | -------- | -------- | -------- |
-    | 数据1    | 数据2    | 数据3    |
-    | 数据4    | 数据5    | 数据6    |
+    | 列1           | 列2      | 列3      |
+    | ------------- | -------- | -------- |
+    | 数据1#super[a] | 数据2    | 数据3    |
+    | 数据4         | 数据5    | 数据6    |
   ],
+  note: [#super[a] 第一条表注说明。],
   label: <表标签>,
 )
 ```
 
 三线表支持跨页自动生成"续表"题头，以及单元格合并（`^` 垂直合并、`<` 水平合并）。
+
+**表注：** `note:` 参数接受两种形态，表注与表格等宽、左缘对齐，排在表格底线之下，五号字；表格跨页时表注始终紧跟最后一行，不会单独落到下一页。转 LaTeX 时自动转为 `threeparttable` 的 `tablenotes` 环境，两侧版式相同。
+
+```typst
+// 字典形态：与单元格内的 #super[a] 上标标记一一对应，每条独立成条，
+// 上标作标签（缩进 0.8 字符），正文与续行从 1.5 字符起——即 threeparttable 默认的表注版式
+#biaoge(
+  caption: [表题],
+  body: [
+    | *名称*        | *数值* |
+    | ------------- | -----: |
+    | 数据#super[a] | 1      |
+  ],
+  note: (a: [第一条说明。], b: [第二条说明。]),
+  label: <表标签>,
+)
+
+// 内容形态：整体说明，自动添加“注：”前缀，正文与续行缩进 2.5 字符
+#biaoge(
+  caption: [表题],
+  body: [
+    | *甲* | *乙* |
+    | ---- | ---- |
+    | 1    | 2    |
+  ],
+  note: [数据为示例数据。],
+  label: <表标签>,
+)
+```
+
+不需要表注时省略 `note:` 参数即可。
 
 **自定义表格：**
 
@@ -352,7 +393,7 @@ $ sum_(i=1)^n i = (n(n+1))/2 $
 在独立编译章节时，可通过参数控制是否在正文前显示章节目录：
 
 ```typst
-#show: doc => chapter_conf(settings, doc: doc, 显示章节目录: true)
+#show: doc => chapter_conf(..settings, doc: doc, 显示章节目录: true)
 ```
 
 启用后会在正文前自动生成"目　录"页面，且页码从正文重新开始计数。
@@ -362,10 +403,10 @@ $ sum_(i=1)^n i = (n(n+1))/2 $
 参考文献在 `main.typ` 末尾统一生成：
 
 ```typst
-#pagebreak()
-#set text(lang: "en")
-#bibliography(
-  "ref.bib",
+#import "src/pages/bilingual-bibliography.typ": bilingual-bibliography
+#bilingual-bibliography(
+  read(settings.文献库, encoding: none),
+  full: false,
   title: "参考文献",
   style: settings.参考文献格式,
 )
@@ -397,14 +438,14 @@ set page(margin: (top: 3cm, bottom: 3cm, left: 3cm, right: 3cm))
 
 ### 9.3 章节标题样式
 
-在 `thu-thesis.typ` 的 `heading_style_handler` 函数中调整字号和间距：
+在 `src/styles/document.typ` 的 `heading_style_handler` 函数中调整字号和间距：
 
 ```typst
 // 一级标题：三号黑体居中，段前24pt，段后18pt
-heading_helper(it, 字号.三号, above: 24pt, below: 18pt, …)
+heading_helper(it, 字号.三号, 24pt, 18pt)
 
 // 二级标题：四号黑体左对齐，段前24pt，段后6pt
-heading_helper(it, 字号.四号, above: 24pt, below: 6pt, …)
+heading_helper(it, 字号.四号, 24pt, 6pt)
 ```
 
 ## 10. 高级用法
@@ -426,6 +467,8 @@ typst compile chapters/chapter1.typ
 ```typst
 盲审版本: true,
 ```
+
+两种输出均替换封面作者和导师姓名，省略书脊、名单、授权页、致谢、声明、简历与评议材料。正文、附录、引用和图片中的身份信息需自行核对。只提交核对过的 PDF，转换目录可能保留此前正式版的文件。
 
 ### 10.3 整理论文
 
@@ -477,4 +520,4 @@ Typst 目前不支持直接导出为 Word。可通过编译为 PDF 后另存为 
 
 ---
 
-> 更多信息请参阅 [Typst 官方文档](https://typst.app/docs/) 和 [《研究生学位论文写作指南（202503）》](MAPPING.md)。
+> 更多信息请参阅 [Typst 官方文档](https://typst.app/docs/) 和 [《研究生学位论文写作指南（202605）》](MAPPING.md)。

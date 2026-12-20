@@ -17,6 +17,7 @@ from .compile import compile_project
 from .config import load_config
 from .emit_latex import EmitContext, LabelRegistry, LatexEmitter
 from .emit_meta import (
+    is_blind, value_plain,
     emit_abstract, emit_acknowledgements, emit_appendix, emit_chapter,
     emit_committee, emit_denotation, emit_main, emit_resume, emit_simple_env,
     emit_thusetup,
@@ -98,6 +99,30 @@ def main(argv: list[str] | None = None) -> int:
     metadata_text = cfg.metadata_typ.read_text(encoding="utf-8")
     settings, other = tp.parse_metadata(metadata_text, cfg.metadata_typ.name, diag)
 
+    appendix_source = cfg.metadata_typ
+    # Only explicit, single-line matter imports are part of the source subset.
+    for rel, names in re.findall(r'(?m)^[ \t]*#import[ \t]+"(matter/[\w-]+\.typ)"[ \t]*:[ \t]*([^\n]+)', main_text):
+        source = cfg.main_typ.parent / rel
+        if not source.is_file():
+            diag.error(f"找不到前后置材料：{rel}")
+            continue
+        _, contents = tp.parse_metadata(source.read_text(encoding="utf-8"), rel, diag)
+        for name in names.split("//")[0].split(","):
+            name = name.strip()
+            if name not in contents:
+                diag.error(f"{rel} 中缺少内容定义：{name}")
+                continue
+            other[name] = contents[name]
+            if name == "附录":
+                appendix_source = source
+
+    if is_blind(settings):
+        other = {k: v for k, v in other.items() if k in ("摘要", "摘要_英", "符号和缩略语", "附录")}
+        for key in ("作者名", "导师", "作者_英", "导师_英"):
+            settings[key] = tp.StringVal(value="Anonymous" if key.endswith("_英") else "匿名")
+        for key in ("副导师", "副导师_英", "指导小组名单", "公开评阅人名单", "答辩委员会名单"):
+            settings.pop(key, None)
+
     chapters: list[tuple[Path, list]] = []
     for rel in chapter_paths:
         path = cfg.typst_root / rel
@@ -110,11 +135,13 @@ def main(argv: list[str] | None = None) -> int:
     # ---------------------------------------------------------- 文献
     bib_keys: set[str] = set()
     bib_notes: list[str] = []
-    if cfg.bib_path.exists():
+    bib_name = value_plain(settings.get("文献库"))
+    bib_path = cfg.typst_root / bib_name if bib_name else cfg.bib_path
+    if bib_path.is_file():
         bib_keys, bib_notes = write_normalized_bib(
-            cfg.bib_path, root / cfg.out_bib_target)
+            bib_path, root / cfg.out_bib_target)
     else:
-        diag.warning(f"找不到文献库：{cfg.bib_path}")
+        diag.warning(f"找不到文献库：{bib_path}")
 
     # ---------------------------------------------------------- 图片
     for path, blocks in chapters:
@@ -127,7 +154,7 @@ def main(argv: list[str] | None = None) -> int:
     if appendix_content:
         imgs = collect_images(appendix_content.blocks)
         if imgs:
-            mapping = copy_images(imgs, cfg.metadata_typ, cfg.typst_root, root,
+            mapping = copy_images(imgs, appendix_source, cfg.typst_root, root,
                                   cfg.out_figures_dir, diag)
             rewrite_figure_paths(appendix_content.blocks, mapping)
 
@@ -148,7 +175,8 @@ def main(argv: list[str] | None = None) -> int:
     ctx_meta = EmitContext(chapter_key="metadata", bib_keys=bib_keys)
     outputs["thusetup"] = emit_thusetup(settings, profile, emitter, ctx_meta, diag)
     outputs["abstract"] = emit_abstract(settings, other, emitter, ctx_meta)
-    outputs["committee"] = emit_committee(settings, profile)
+    if not is_blind(settings):
+        outputs["committee"] = emit_committee(settings, profile)
 
     den = emit_denotation(other, profile, emitter, ctx_meta)
     if den:

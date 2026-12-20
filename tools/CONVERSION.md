@@ -100,7 +100,7 @@ profile = "thuthesis_profile.toml"
 | `@fig:x` / `@tab:x` / `@eq:x` / `@sec:x` | 自动补前缀：`图~\ref`、`表~\ref`、`式~\eqref`、`第~\ref~节` |
 | `@bibkey` | `\cite{bibkey}`；连续的 `@a @b` 合并为 `\cite{a,b}` |
 | `#tupian(...)` / `#figure(image(...))` | `figure` + `\includegraphics` |
-| `#biaoge(...)` / `#figure(table(...))` | `table` + `booktabs` 三线表 |
+| `#biaoge(...)` / `#figure(table(...))` | `table` + `booktabs` 三线表；`#biaoge` 的 `note:` 参数转 `threeparttable`/`tablenotes`，版式与 Typst 侧相同：字典 `(a: [..], ..)` 转默认 `\item[a]` 条目（上标标签内缩 0.8em，正文与续行 1.5em 起），内容 `[..]` 转“注：”整体说明（标签顶格，注文缩进 2.5em）；宽度均等于表格宽度 |
 | 代码块 ```` ``` ```` | `verbatim` |
 | `#algorithm(...)` | `algorithm` + `algorithmic` |
 | `#theorem[...]` 等 | thuthesis 已定义的定理环境 |
@@ -202,13 +202,14 @@ thuthesis.cls 在 `amsthm` 加载时会定义这些环境；`thusetup.tex` 已�
   `figures/generated/`，生成的 LaTeX 用相对路径引用。
 - `ref.bib` 复制为 `ref/refs-typst.bib`，并补齐 BibTeX 需要的别名字段：
   `journaltitle → journal`、`date → year`、`location → address`。原文件不改。
-- 元信息从 `metadata.typ` 的 `settings` 和 `other_contents` 读取。缺少的字段会在
+- 配置来自 `metadata.typ` 的 `settings`。转换器按 `main.typ` 中单行的 `#import "matter/abstract.typ": 摘要, 摘要_英` 等显式导入读取内容，也兼容旧版内联 `other_contents`。授权和声明由 ThuThesis 生成。
+- `生成书脊` 优先于 profile 中的 `include_spine`。盲审时关闭书脊，匿名化封面并跳过个人材料。双面打印由 ThuThesis 自行控制。
+- 缺少的字段会在
   报告里提示。`导师` 需要能拆成“姓名 职称”（或直接写成“姓名, 职称”），
   转换器输出 `{姓名, 职称}`。
-- 学位类型在 `tools/thuthesis_profile.toml` 中配置：博士用
-  `degree = "doctor"`、`degree_category = "工学博士"`；硕士改为
-  `degree = "master"` 并填写对应的学位门类。
-- 封面、页边距、行距、字体、分页全部由 thuthesis 控制；转换器不做排版级复刻。
+- 优先读取 `metadata.typ` 的 `学位层次`、`学位类型`、`学位名称`、`英文学位名` 和 `文献库`。旧项目未提供的层次、名称和文献路径由 profile 或 convert.toml 补充。学术学位用 discipline，专业学位用 professional-field。
+- `合并图表清单`、`符号表`、`右页起章` 与 Typst 共用。生成的入口文件将 ThuThesis 7.7.1 英文封面左右页边距从 3.4 cm 调为 3.6 cm，升级后若日志出现 Check English cover margins，请按指南 §2.3.2 复核。
+- 只将列在入口文件中的章节与前后置材料导入论文。盲审输出不引用个人材料，旧输出目录可能仍有先前的实名文件。分享时请检查最终 PDF。
 - 声明页使用 thuthesis 的 `\statement` 固定文本；Typst 里的 `声明` 正文不迁移。
 
 ## thuthesis 模板升级

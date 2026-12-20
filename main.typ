@@ -2,12 +2,32 @@
 // --------------------------------------------------
 
 #import "thu-thesis.typ": conf
-#import "metadata.typ": settings, other_contents
+#import "metadata.typ": settings
+#import "matter/abstract.typ": 摘要, 摘要_英
+#import "matter/notation.typ": 符号和缩略语
+#import "matter/appendix.typ": 附录
+#import "matter/acknowledgements.typ": 致谢
+#import "matter/resume.typ": 简历和成果
+#import "matter/reviews.typ": 指导教师评语, 答辩委员会决议书
+#import "matter/statements.typ": 授权, 声明
+
+#let other_contents = (
+  授权: 授权,
+  摘要: 摘要,
+  摘要_英: 摘要_英,
+  符号和缩略语: 符号和缩略语,
+  附录: 附录,
+  致谢: 致谢,
+  声明: 声明,
+  简历和成果: 简历和成果,
+  指导教师评语: 指导教师评语,
+  答辩委员会决议书: 答辩委员会决议书,
+)
 
 // 应用模板配置
 #show: doc => conf(
-  ..settings, 
-  doc: doc, 
+  ..settings,
+  doc: doc,
   others: other_contents
 )
 
@@ -20,14 +40,11 @@
 #import "chapters/chapter1.typ": main as chapter1
 #chapter1
 
-// --- 参考文献 ---
-// 参考文献样式与数据库：参考文献样式由 `settings.参考文献格式` 控制（建议使用 GB/T 7714-2015），文献数据来源为 `ref.bib`。（见《写作指南》第3章（3.4–3.5），页20-21）
-// 小技巧：如需在参考文献中使用英文标点或强制英文样式，模板在此处临时切换 `lang` 为 "en"。
-#pagebreak()
-#set text(lang: "en") // 参考文献通常使用英文标点规范
-#bibliography(
-  "ref.bib",
-  title: "参考文献", 
-  style: settings.参考文献格式 
+// 仅列出正文引用的文献。英文条目的作者缩写由 TnTT 处理。
+#import "src/pages/bilingual-bibliography.typ": bilingual-bibliography
+#bilingual-bibliography(
+  read(settings.文献库, encoding: none),
+  title: "参考文献",
+  full: false,
+  style: settings.参考文献格式,
 )
-#set text(lang: "zh")

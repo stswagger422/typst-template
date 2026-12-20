@@ -42,6 +42,13 @@ class ParserTest(unittest.TestCase):
         self.assertIn(M.Table, kinds)
         self.assertIn(M.Algorithm, kinds)
         self.assertIn(M.Theorem, kinds)
+        tables = [b for b in blocks if isinstance(b, M.Table)]
+        self.assertTrue(tables)
+        # 字典形态：每条附注带上标标签
+        self.assertEqual([e.marker for e in tables[0].note], ["a", "b"])
+        # 内容形态：整体说明
+        self.assertIsNone(tables[1].note[0].marker)
+        self.assertIsNone(tables[2].note, "原生 figure+table 无 note")
         headings = [b for b in blocks if isinstance(b, M.Heading)]
         self.assertEqual(headings[0].label, "chap:intro")
         self.assertEqual(headings[1].label, "sec:method")

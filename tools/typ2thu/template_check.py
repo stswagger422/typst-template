@@ -26,7 +26,7 @@ STANDARD_COMMANDS = {
     "subparagraph", "textbf", "emph", "texttt", "textsuperscript",
     "textsubscript", "footnote", "label", "ref", "cite", "caption",
     "multicolumn", "clearpage", "tableofcontents", "listoffigures",
-    "listoftables", "maketitle", "bibliography", "url",
+    "listoftables", "listoffiguresandtables", "maketitle", "bibliography", "url",
 }
 STANDARD_ENVS = {
     "figure", "table", "tabular", "itemize", "enumerate", "description",
@@ -51,6 +51,8 @@ PACKAGE_EXPORTS: dict[str, tuple[set[str], set[str]]] = {
                     {"algorithmic"}),
     "booktabs": ({"toprule", "midrule", "bottomrule"}, set()),
     "multirow": ({"multirow"}, set()),
+    "threeparttable": ({"TPTnoteLabel", "TPTnoteSettings"},
+                       {"threeparttable", "tablenotes"}),
     "graphicx": ({"includegraphics"}, {"figure"}),
     "hyperref": ({"href", "url"}, set()),
     "natbib": ({"cite", "citep", "citet"}, set()),
@@ -141,6 +143,12 @@ def default_requirements() -> list[Requirement]:
     reqs.append(Requirement("command", "multirow", "multirow"))
     reqs.append(Requirement("command", "multicolumn"))
     reqs.append(Requirement("command", "caption*"))
+    # 表注（thusetup.tex 已加载 threeparttable，见“表格加脚注”）
+    reqs.append(Requirement("environment", "threeparttable", "threeparttable"))
+    reqs.append(Requirement("environment", "tablenotes", "threeparttable"))
+    # 转换器会局部重定义这两个宏，使表注版式与 Typst 侧一致
+    reqs.append(Requirement("command", "TPTnoteLabel", "threeparttable"))
+    reqs.append(Requirement("command", "TPTnoteSettings", "threeparttable"))
     # 文献
     reqs.append(Requirement("command", "cite", "natbib"))
     reqs.append(Requirement("command", "eqref", "amsmath"))

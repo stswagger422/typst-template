@@ -158,12 +158,22 @@ class Cell:
 
 
 @dataclass
+class NoteEntry:
+    """一条表注。marker 为 None 表示整体说明（Typst 侧渲染为“注：…”前缀），
+    否则是字典形态的上标标签条目，对应 tablenotes 的 \\item[marker]。"""
+
+    marker: str | None = None
+    text: list[Inline] = field(default_factory=list)
+
+
+@dataclass
 class Table(Block):
     rows: list[list[Cell]] = field(default_factory=list)
     header_rows: int = 1
     caption: list[Inline] = field(default_factory=list)
     label: str | None = None
     aligns: list[str] | None = None
+    note: list[NoteEntry] | None = None  # biaoge/three_line_table 的 note 参数（表注）
 
 
 @dataclass

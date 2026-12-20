@@ -257,7 +257,14 @@ class LatexEmitter:
         if len(aligns) < ncols:
             aligns = aligns + ["c"] * (ncols - len(aligns))
         spec = "".join(aligns[:ncols])
+        note_pairs = []
+        for entry in block.note or []:
+            text = self.emit_inlines(entry.text, ctx).strip()
+            if text:
+                note_pairs.append((entry.marker, text))
         lines = ["\\begin{table}", "  \\centering"]
+        if note_pairs:
+            lines.append("  \\begin{threeparttable}")
         caption = self.emit_inlines(block.caption, ctx).strip()
         if caption:
             lines.append("  \\caption{" + caption + "}")
@@ -294,6 +301,31 @@ class LatexEmitter:
                 lines.append("    \\midrule")
         lines.append("    \\bottomrule")
         lines.append("  \\end{tabular}")
+        if note_pairs:
+            if note_pairs[0][0] is not None:
+                # 字典形态 (a: [..], b: [..])：每条独立成条。使用 threeparttable 默认的
+                # tablenotes 版式（上标标签内缩 0.8em，正文与续行 1.5em 起），与 Typst 侧一致。
+                lines.append("    \\begin{tablenotes}")
+                for marker, text in note_pairs:
+                    lines.append(f"      \\item[{marker}] " + text)
+                lines.append("    \\end{tablenotes}")
+            else:
+                # 内容形态：整体说明。版式与 Typst 侧保持一致：“注：”用正文字号顶格，
+                # 注文悬挂缩进 2.5 字符（threeparttable 默认把标签排成上标并缩进 1.5em）。
+                # 字号沿用 thuthesis 给 threeparttable 的默认值（五号）。
+                lines.append("    \\begingroup")
+                lines.append("      \\renewcommand{\\TPTnoteLabel}[1]{\\textnormal{#1}\\hfil}")
+                lines.append("      \\renewcommand{\\TPTnoteSettings}{%")
+                lines.append("        \\setlength\\leftmargin{2.5em}%")
+                lines.append("        \\setlength\\labelwidth{2em}%")
+                lines.append("        \\setlength\\labelsep{.5em}%")
+                lines.append("        \\leftskip=0pt \\rightskip=0pt}")
+                lines.append("      \\begin{tablenotes}")
+                for marker, text in note_pairs:
+                    lines.append("        \\item[注：] " + text)
+                lines.append("      \\end{tablenotes}")
+                lines.append("    \\endgroup")
+            lines.append("  \\end{threeparttable}")
         lines.append("\\end{table}")
         return "\n".join(lines)
 

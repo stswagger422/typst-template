@@ -23,6 +23,36 @@ def toml_path(p: Path) -> str:
 @unittest.skipUnless((THU_SOURCE / "thuthesis.cls").exists(),
                      "本机没有 thuthesis-v7.7.1 模板源")
 class EndToEndTest(unittest.TestCase):
+    def test_split_matter_blind(self):
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            project = work / "project"
+            shutil.copytree(FIXTURE, project)
+            meta = project / "metadata.typ"
+            settings, contents = meta.read_text(encoding="utf-8").split("#let 摘要 =", 1)
+            meta.write_text(settings.replace("盲审版本: false", "盲审版本: true, 生成书脊: true"), encoding="utf-8")
+            (project / "matter").mkdir()
+            (project / "matter/abstract.typ").write_text("#let 摘要 =" + contents, encoding="utf-8")
+            main = project / "main.typ"
+            main.write_text('#import "matter/abstract.typ": 摘要, 摘要_英, 致谢, 简历和成果\n'
+                            + main.read_text(encoding="utf-8"), encoding="utf-8")
+            cfg = work / "convert.toml"
+            cfg.write_text('[paths]\ntypst_root = "project"\nthuthesis_root = "out"\n'
+                           f'template_source = {toml_path(THU_SOURCE)}\n', encoding="utf-8")
+            self.assertEqual(cli_main(["--config", str(cfg), "--no-compile"]), 0)
+            out = work / "out"
+            abstract = (out / "data/generated/abstract.tex").read_text(encoding="utf-8")
+            self.assertIn("这是中文摘要", abstract)
+            self.assertIn("English abstract", abstract)
+            setup = (out / "thusetup-typst.tex").read_text(encoding="utf-8")
+            self.assertNotIn("Zhang San", setup)
+            self.assertNotIn("李四", setup)
+            self.assertIn("Anonymous", setup)
+            self.assertIn("include-spine = false", setup)
+            main_tex = (out / "main-typst.tex").read_text(encoding="utf-8")
+            for token in ("committee", "copyrightpage", "resume", "acknowledgements", "statement"):
+                self.assertNotIn(token, main_tex)
+
     def test_convert_and_compile_with_sync(self):
         with tempfile.TemporaryDirectory() as td:
             work = Path(td)
@@ -56,6 +86,8 @@ class EndToEndTest(unittest.TestCase):
             self.assertIn("\\cite{AF2}", chap)
             self.assertIn("\\begin{figure}", chap)
             self.assertIn("\\begin{table}", chap)
+            self.assertIn("\\begin{threeparttable}", chap)
+            self.assertIn("\\begin{tablenotes}", chap)
             self.assertIn("\\begin{algorithm}", chap)
             self.assertIn("\\begin{theorem}", chap)
 

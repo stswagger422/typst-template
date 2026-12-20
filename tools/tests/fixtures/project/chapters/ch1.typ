@@ -36,12 +36,24 @@
   #biaoge(
     caption: [示例表格],
     body: [
-      | *名称* | *数值* |
-      | ------ | -----: |
-      | Alpha  | 1      |
-      | Beta   | 2      |
+      | *名称*         | *数值*     |
+      | -------------- | ---------: |
+      | Alpha#super[a] | 1#super[b] |
+      | Beta           | 2          |
     ],
+    note: (a: [注一说明。], b: [注二说明。]),
     label: <tab:sample>,
+  )
+
+  #biaoge(
+    caption: [整体说明表格],
+    body: [
+      | *甲* | *乙* |
+      | ---- | ---- |
+      | 1    | 2    |
+    ],
+    note: [数据为示例数据。],
+    label: <tab:noted>,
   )
 
   #figure(

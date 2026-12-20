@@ -77,6 +77,8 @@ def split_supervisor(text: str, diag: Diagnostics) -> str:
     text = text.strip()
     if not text:
         return ""
+    if text == "匿名":
+        return text
     if "," in text or "，" in text:
         return text.replace("，", ",")
     parts = text.rsplit(None, 1)
@@ -91,7 +93,9 @@ def emit_thusetup(settings: dict, profile: Profile, emitter: LatexEmitter,
     d = profile.document
     fields: list[tuple[str, str]] = []
 
-    mmap = profile.metadata_map
+    mmap = profile.metadata_map.copy()
+    if value_plain(settings.get("学位类型")) == "专业":
+        mmap.update({"专业": "professional-field", "专业_英": "professional-field*"})
 
     def mapped(typst_key: str, transform=None, required: bool = False,
                skip_empty: bool = False):
@@ -125,7 +129,7 @@ def emit_thusetup(settings: dict, profile: Profile, emitter: LatexEmitter,
     mapped("副导师_英")
     mapped("日期", lambda v: escape_latex(value_plain(v)), skip_empty=True)
 
-    degree_category = d.get("degree_category") or ""
+    degree_category = value_plain(settings.get("学位名称")) or d.get("degree_category") or ""
     if not degree_category:
         diag.warning("thuthesis_profile.toml 未配置 degree_category")
     fields.append(("degree-category", escape_latex(degree_category)))
@@ -134,7 +138,8 @@ def emit_thusetup(settings: dict, profile: Profile, emitter: LatexEmitter,
         diag.warning("未找到 `英文学位名`，degree-category* 将为空")
     fields.append(("degree-category*", escape_latex(degree_category_en)))
     # 显式覆盖 thusetup.tex 示例中的书脊/副导师开关
-    fields.append(("include-spine", "true" if d.get("include_spine") else "false"))
+    spine = _truthy(settings.get("生成书脊"), d.get("include_spine", False))
+    fields.append(("include-spine", "true" if spine and not is_blind(settings) else "false"))
     style = value_plain(settings.get("参考文献格式"))
     if style and "7714" not in style:
         diag.warning(
@@ -199,6 +204,9 @@ def emit_committee(settings: dict, profile: Profile) -> str:
     dcols = latex.get("defense_columns", ["2.75cm", "2.98cm", "4.63cm", "4.63cm"])
     name = latex.get("committee_name", "学位论文指导小组、公开评阅人和答辩委员会名单")
 
+    if not as_items(settings.get("指导小组名单")):
+        name = "学位论文公开评阅人和答辩委员会名单"
+
     def table(rows: list[list[str]], widths: list[str]) -> list[str]:
         spec = "".join(f"C{{{w}}}" for w in widths)
         out = ["  \\begin{center}", f"    \\begin{{tabular}}{{{spec}@{{}}}}"]
@@ -219,11 +227,15 @@ def emit_committee(settings: dict, profile: Profile) -> str:
         ("答辩委员会名单", settings.get("答辩委员会名单"), 4, dcols),
     ]
     for title, val, width, widths in groups:
+        if title == "指导小组名单" and not as_items(val):
+            continue
         lines.append(f"  \\section*{{{title}}}")
         lines.append("")
         rows = _tabular_rows(as_items(val), width)
         if rows:
             lines.extend(table(rows, widths))
+        elif title == "公开评阅人名单":
+            lines.append(r"  \begin{center}无（全隐名评阅）\end{center}")
         else:
             lines.append("  % 名单为空")
         lines.append("")
@@ -347,31 +359,42 @@ def emit_main(settings: dict, profile: Profile, chapter_outputs: list[str],
               data_dir: str, bib_target: str, diag: Diagnostics,
               available: set[str] | None = None) -> str:
     available = available or set()
-    degree = profile.document.get("degree", "doctor")
+    degree = {"博士": "doctor", "硕士": "master"}.get(
+        value_plain(settings.get("学位层次")), profile.document.get("degree", "doctor"))
+    kind = "professional" if value_plain(settings.get("学位类型")) == "专业" else "academic"
+    opening = "openright" if _truthy(settings.get("右页起章"), False) else "openany"
     lines = [
         "% ============================================================",
         "% 本文件由 tools/convert.py 自动生成，请勿手工修改。",
         "% ============================================================",
-        f"\\documentclass[degree={degree}]{{thuthesis}}",
+        f"\\documentclass[degree={degree},degree-type={kind},{opening}]{{thuthesis}}",
         "",
         "\\input{thusetup-typst}",
+        # ThuThesis 7.7.1 uses 3.4 cm on the English title page (guide §2.3.2: 3.6 cm).
+        r"\makeatletter",
+        r"\patchcmd{\thu@titlepage@en}{3.4cm}{3.6cm}{}{\PackageWarning{typ2thu}{Check English cover margins}}",
+        r"\makeatother",
         "",
         "\\begin{document}",
         "",
         "\\maketitle",
         "",
-        f"\\input{{{data_dir}/committee}}",
-        "\\copyrightpage",
+        *([] if is_blind(settings) else [f"\\input{{{data_dir}/committee}}", "\\copyrightpage"]),
         "",
         "\\frontmatter",
         f"\\input{{{data_dir}/abstract}}",
         "\\tableofcontents",
     ]
-    if _truthy(settings.get("插图清单"), True):
-        lines.append("\\listoffigures")
-    if _truthy(settings.get("附表清单"), True):
-        lines.append("\\listoftables")
-    if "denotation" in available:
+    figures = _truthy(settings.get("插图清单"), True)
+    tables = _truthy(settings.get("附表清单"), True)
+    if figures and tables and _truthy(settings.get("合并图表清单"), False):
+        lines.append("\\listoffiguresandtables")
+    else:
+        if figures:
+            lines.append("\\listoffigures")
+        if tables:
+            lines.append("\\listoftables")
+    if "denotation" in available and _truthy(settings.get("符号表"), True):
         lines.append(f"\\input{{{data_dir}/denotation}}")
     lines.extend(["", "\\mainmatter"])
     for ch in chapter_outputs:
@@ -388,14 +411,12 @@ def emit_main(settings: dict, profile: Profile, chapter_outputs: list[str],
         lines.append(f"\\input{{{data_dir}/appendix}}")
     if "acknowledgements" in available:
         lines.append(f"\\input{{{data_dir}/acknowledgements}}")
-    if profile.latex.get("statement", True):
+    if not is_blind(settings) and profile.latex.get("statement", True):
         lines.append("\\statement")
     for name in ("resume", "comments", "resolution"):
         if name in available:
             lines.append(f"\\input{{{data_dir}/{name}}}")
     lines.extend(["", "\\end{document}"])
-    if _truthy(settings.get("盲审版本"), False):
-        diag.warning("Typst 的 `盲审版本` 在 thuthesis 中没有对应开关，已忽略")
     if _truthy(settings.get("代码清单"), False):
         diag.warning("thuthesis 没有代码清单环境，`代码清单` 已忽略")
     return "\n".join(lines) + "\n"
@@ -409,3 +430,7 @@ def _truthy(val: Value | None, default: bool) -> bool:
     if isinstance(val, StringVal):
         return val.value.lower() in ("true", "yes", "1")
     return default
+
+
+def is_blind(settings: dict) -> bool:
+    return _truthy(settings.get("盲审版本"), False)

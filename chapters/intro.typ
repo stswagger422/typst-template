@@ -2,7 +2,7 @@
 // 本章节为示例教程，展示如何使用模板编写正文、插图、表格与引用。
 // 参考指南项：正文格式见《写作指南》2.3.9（正文），页8-9；图表编号与题注、三线表与续表见《写作指南》2.3.19（图、表和表达式），页12-13；引用格式与参考文献见《写作指南》第3章（3.4–3.5），页20-21。
 #import "_common.typ":*
-#show: doc => chapter_conf(settings, doc: doc)
+#show: doc => chapter_conf(..settings, doc: doc)
 
 #let main = [
   = 简要教程
@@ -10,16 +10,15 @@
   // #emoji.face.monocle 建议将本教程的源码和PDF预览结合食用
 
   == 初始化
-  我的
 
   === 字体设置
 
-  论文的基础信息设置与正文以外的内容请前往 `metadata.typ` 填写。开始前请务必在此处配置字体，消除字体相关警告。#footnote([#lorem(20)中文])
+  在 `metadata.typ` 中配置论文信息，在 `matter/` 中填写摘要与其他前后置材料。开始前请务必在此处配置字体，消除字体相关警告。#footnote([正文和脚注可以使用不同的字号。])
 
 
-  == #lorem(20)
+  == 标题层级
 
-  使用等号衔接空格标记标题，等号数量对应标题等级等级，例如：`= 一级标题（章节标题）`、`== 二级标题`，以此类推。
+  使用等号衔接空格标记标题，等号数量对应标题等级，例如：`= 一级标题（章节标题）`、`== 二级标题`，以此类推。
 
   == 正文
 
@@ -45,7 +44,7 @@
     body: "images/tupianhint.png",
     width: 70%,
     caption: [图题],
-    legend: [#lorem(3)],
+    legend: [图注用于补充说明图中内容。],
     label: <图片示例>,
   ) // width, legend 和 label可以不填
 
@@ -62,10 +61,12 @@
       | ---------------------------- | ----------------------- |
       | `caption:`                   | `[Some caption]`        |
       | `body:`                      | `[Markdown-like table]` |
-      | `label:`                     | `<Some_Label>`          |
+      | `note:`                      | `(a: [说明]) 或 [表注]` |
+      | `label:`#super[a]            | `<Some_Label>`          |
       | ^/*垂直(^)或水平(<)合并单元格*/ | or no label             |
     ],
     label: <表格示例>,
+    note: (a: [标签用于交叉引用，全文应保持唯一。],)
   )
 
   更复杂的表格排版请使用原生的`#figure()`函数搭配`#table()`函数实现。两种方式添加的表格编号互通。
@@ -87,22 +88,9 @@
 
   == 特殊名词格式
 
-  对于一些需要特殊格式或包含特殊字符的名词，逐个调整或输入费时费力。可以使用`#show`规则来统一设置格式，简化输入。例如：
-  #[
-    #set align(center)
-
-    *Before*: Drosophila melanogaster, EcoRI, NF-κB, Lgr5Δ/+
-
-    #show "Dmel": [_Drosophila melanogaster_]
-    #show "EcoRI": [#emph[Eco]RI] // 不能直接使用形如 _Eco_RI 的方法来使一个词的一部分斜体
-    #show "NF-kappaB": [NF-] + sym.kappa + [B] // κ不方便直接输入
-    #show regex("(?i)Lgr5-del"): [_Lgr5_#super[#sym.Delta/+]] // 使用正则表达式 regex("(?i)xxxxx") 来不区分大小写地匹配字符串
-
-    *After*: Dmel, EcoRI, NF-kappaB, lgr5-del
-
-  ]
+  Typst 可用 `#show` 规则替换文本。需要同时导出 LaTeX 时，直接在正文中写出名词和格式，例如 _Drosophila melanogaster_、#emph[Eco]RI 和 NF-κB。
 
 ]
 
 #main
-#bibliography("../ref.bib", style: settings.参考文献格式)
+#bibliography("../" + settings.文献库, style: settings.参考文献格式)

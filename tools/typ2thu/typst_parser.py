@@ -34,6 +34,7 @@ from .model import (
     Link,
     ListItem,
     MathInline,
+    NoteEntry,
     OpaqueBlock,
     OpaqueInline,
     PageBreak,
@@ -548,6 +549,18 @@ class TypstParser:
         table = parse_markdown_table(body, self, line_no)
         table.caption = caption
         table.label = label or label_value(call.named.get("label"))
+        note_val = call.named.get("note")
+        if isinstance(note_val, ContentVal):
+            # 内容形态：整体说明，自动加“注：”前缀
+            text = content_inlines(note_val)
+            if text:
+                table.note = [NoteEntry(marker=None, text=text)]
+        elif isinstance(note_val, ArrayVal) and note_val.named:
+            # 字典形态 (a: [..], b: [..])：每条独立成条，上标标签
+            entries = [NoteEntry(marker=k, text=content_inlines(v))
+                       for k, v in note_val.named.items()]
+            if any(e.text for e in entries):
+                table.note = entries
         return table
 
     def call_to_table(self, call: CallVal, caption: list[Inline], label: str | None,

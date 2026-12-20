@@ -4,7 +4,7 @@
 
 [document]
 # \documentclass[degree=...]{thuthesis}
-degree = "doctor"            # doctor | master | bachelor | postdoc
+degree = "doctor"            # doctor | master（未设置学位层次时使用）
 degree_category = "工学博士"   # \thusetup{degree-category}
 degree_category_en = ""       # 留空时使用 metadata.typ 的 `英文学位名`
 include_spine = false

@@ -57,6 +57,18 @@ class EmitTest(unittest.TestCase):
         self.assertIn("\\begin{tabular}{lr}", self.latex)
         self.assertIn("\\includegraphics[width=0.4\\linewidth]{../images/sample.png}", self.latex)
 
+    def test_table_note(self):
+        self.assertIn("\\begin{threeparttable}", self.latex)
+        self.assertIn("\\begin{tablenotes}", self.latex)
+        # 字典形态：默认 tablenotes 版式，每条独立成条
+        self.assertIn("\\item[a] 注一说明。", self.latex)
+        self.assertIn("\\item[b] 注二说明。", self.latex)
+        # 内容形态：整体说明，标签顶格、注文悬挂缩进 2.5em
+        self.assertIn("\\item[注：] 数据为示例数据。", self.latex)
+        self.assertIn("\\renewcommand{\\TPTnoteLabel}[1]{\\textnormal{#1}\\hfil}", self.latex)
+        self.assertIn("\\setlength\\leftmargin{2.5em}", self.latex)
+        self.assertIn("\\textsuperscript{a}", self.latex)
+
     def test_algorithm(self):
         self.assertIn("\\begin{algorithm}", self.latex)
         self.assertIn("\\REQUIRE", self.latex)
