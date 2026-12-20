@@ -48,6 +48,7 @@ from .model import (
     Sub,
     Super,
     Table,
+    TableLayout,
     TermList,
     Text,
     Theorem,
@@ -581,6 +582,79 @@ class TypstParser:
         return Figure(image=path, width=width, caption=caption, legend=legend,
                       label=fig_label, line=line_no)
 
+    def table_layout(self, call: CallVal, table: Table, line_no: int) -> None:
+        opts = call.named
+        count = len(table.rows[0]) if table.rows else 0
+
+        def invalid(message):
+            self.diag.error(message, self.filename, line_no)
+
+        if "align" in opts:
+            value = opts["align"]
+            aligns = value.items if isinstance(value, ArrayVal) else [value] * count
+            if len(aligns) != count or any(
+                not isinstance(a, IdentVal) or a.name not in ("left", "center", "right")
+                for a in aligns
+            ):
+                invalid("align 请填写 left、center、right 或与列数一致的对齐数组")
+            else:
+                table.aligns = [align_char(a) for a in aligns]
+
+        if not count or not opts.keys() & {"width", "columns", "column-gutter", "inset"}:
+            return
+        units = {"cm", "mm", "pt", "in", "em"}
+
+        def length(value, key, default):
+            if value is None:
+                return default
+            if isinstance(value, NumberVal) and value.unit in units and value.value >= 0:
+                return f"{value.value:g}" + ("bp" if value.unit == "pt" else value.unit)
+            invalid(f"{key} 需要非负长度，如 6pt")
+            return default
+
+        width = opts.get("width", IdentVal(name="auto"))
+        natural = isinstance(width, IdentVal) and width.name == "auto"
+        target = r"\linewidth"
+        if isinstance(width, NumberVal) and width.unit == "%" and 0 < width.value <= 100:
+            target = dimension_value(width)
+        elif isinstance(width, NumberVal) and width.value <= 0:
+            invalid("width 必须大于零")
+        elif not natural:
+            target = length(width, "width", target)
+        cols = opts.get("columns", IdentVal(name="auto"))
+        if isinstance(cols, IdentVal) and cols.name == "auto":
+            tracks = [(0, "auto") if natural else (1, "fr")] * count
+        elif isinstance(cols, ArrayVal) and len(cols.items) == count:
+            tracks = []
+            for col in cols.items:
+                if isinstance(col, IdentVal) and col.name == "auto":
+                    tracks.append((0, "auto"))
+                elif isinstance(col, NumberVal) and col.unit in units | {"fr", "%"} and col.value > 0:
+                    tracks.append((col.value, col.unit))
+                else:
+                    invalid("columns 只支持 auto、正长度、百分比和 fr 字面量")
+                    return
+        else:
+            invalid(f"columns 应为包含 {count} 个列宽的数组")
+            return
+        if sum(n for n, u in tracks if u == "%") > 100 + 1e-8:
+            invalid("columns 百分比合计超过 100%")
+        padding = opts.get("inset")
+        if isinstance(padding, ArrayVal):
+            if padding.items or padding.named.keys() - {"x", "y"}:
+                invalid("转换器仅支持 inset: (x: 长度, y: 长度)")
+            x, y = padding.named.get("x"), padding.named.get("y")
+            pad_x, pad_y = length(x, "inset.x", "0pt"), length(y, "inset.y", "0pt")
+        else:
+            pad_x = length(padding, "inset", "1em")
+            pad_y = length(padding, "inset", "3bp")
+        gap_value = opts.get("column-gutter")
+        if isinstance(gap_value, IdentVal) and gap_value.name == "auto":
+            gap_value = None
+        default_gap = "1.5em" if natural and isinstance(cols, IdentVal) else "0pt"
+        gap = length(gap_value, "column-gutter", default_gap)
+        table.layout = TableLayout(tracks, target, gap, pad_x, pad_y)
+
     def call_to_biaoge(self, call: CallVal, label: str | None, line_no: int) -> Block:
         caption = content_inlines(call.named.get("caption"))
         body = call.named.get("body")
@@ -591,6 +665,7 @@ class TypstParser:
             self.error("biaoge 需要 body: [Markdown 表格]", line_no)
             return OpaqueBlock(text="biaoge", reason="missing body", line=line_no)
         table = parse_markdown_table(body, self, line_no)
+        self.table_layout(call, table, line_no)
         table.caption = caption
         table.label = label or label_value(call.named.get("label"))
         note_val = call.named.get("note")
@@ -1448,6 +1523,10 @@ def parse_markdown_table(content: ContentVal, parser: TypstParser, line_no: int)
         row: list[Cell] = []
         for c in cells:
             c = c.strip()
+            # A comment after a merge marker is invisible to tablem.
+            merge = re.fullmatch(r"([\^<])(?:\s*/\*.*?\*/)*", c)
+            if merge:
+                c = merge.group(1)
             if c == "^":
                 row.append(Cell(content=[], rowspan=0))  # 0 表示延续上一行
             elif c == "<":

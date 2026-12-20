@@ -56,6 +56,11 @@
 
   #biaoge(
     caption: [表题],
+    width: 85%,
+    columns: (2fr, 3fr),
+    align: (center, left),
+    column-gutter: 6pt,
+    inset: (x: 6pt, y: 3pt),
     body: [
       | *`#biaoge()` 参数名*          | *示例*                  |
       | ---------------------------- | ----------------------- |

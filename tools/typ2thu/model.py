@@ -191,12 +191,23 @@ class NoteEntry:
 
 
 @dataclass
+class TableLayout:
+    # Each pair is a Typst track value and its unit (auto, fr, %, cm, ...).
+    tracks: list[tuple[float, str]]
+    width: str = r"\linewidth"
+    gap: str = "1.5em"
+    pad_x: str = "1em"
+    pad_y: str = "3bp"
+
+
+@dataclass
 class Table(Block):
     rows: list[list[Cell]] = field(default_factory=list)
     header_rows: int = 1
     caption: list[Inline] = field(default_factory=list)
     label: str | None = None
     aligns: list[str] | None = None
+    layout: TableLayout | None = None
     note: list[NoteEntry] | None = None  # biaoge/three_line_table 的 note 参数（表注）
 
 

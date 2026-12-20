@@ -75,6 +75,32 @@ class EmitTest(unittest.TestCase):
         self.assertIn("\\begin{tabular}{lr}", self.latex)
         self.assertIn("\\includegraphics[width=0.4\\linewidth]{../images/sample.png}", self.latex)
 
+    def test_table_layout(self):
+        self.assertIn(r"\begin{tabularx}{\thuTableWidth}", self.latex)
+        self.assertIn(r"\dimexpr 0.8\linewidth", self.latex)
+        self.assertIn(r"\raggedright\arraybackslash}m{\dimexpr 3cm", self.latex)
+        self.assertIn(r"\raggedleft\arraybackslash}X", self.latex)
+        self.assertIn(r"\hspace{8bp}", self.latex)
+        self.assertIn(r"\setlength{\tabcolsep}{4bp}", self.latex)
+        self.assertIn(r"0.40000000\thuTrackWidth", self.latex)
+
+    def test_column_layout_with_spans(self):
+        source = """#let main = [
+#biaoge(columns: (1fr, 1fr, 2fr), body: [
+| A | B | C |
+| --- | --- | --- |
+| alpha | b | c |
+| ^/*合并*/ | 2 | 3 |
+| ^ | 4 | 5 |
+| end | < | < |
+])
+]"""
+        blocks = tp.parse_chapter(source, "spans.typ", self.diag)
+        tex = self.emitter.emit_blocks(blocks, EmitContext())
+        self.assertIn(r"\multirow{3}{*}{alpha}", tex)
+        self.assertIn(" & 2 & 3", tex)
+        self.assertIn(r"\multicolumn{3}{c}{end}", tex)
+
     def test_table_note(self):
         self.assertIn("\\begin{threeparttable}", self.latex)
         self.assertIn("\\begin{tablenotes}", self.latex)

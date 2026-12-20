@@ -298,6 +298,48 @@ class LatexEmitter:
         lines.append("\\end{figure}")
         return "\n".join(lines)
 
+    @staticmethod
+    def table_spec(layout: M.TableLayout, aligns: list[str]) -> tuple[list[str], str, str]:
+        """Map outer track widths to TeX content widths, excluding padding."""
+        weight = sum(n for n, unit in layout.tracks if unit == "fr")
+        flexible = sum(unit == "fr" for _, unit in layout.tracks)
+        gap = layout.gap
+        setup = [
+            r"  \edef\thuTableWidth{\the\dimexpr " + layout.width + r"\relax}",
+            r"  \setlength{\tabcolsep}{" + layout.pad_x + "}",
+            r"  \renewcommand{\arraystretch}{1}",
+            r"  \setbox\strutbox=\hbox{\vrule width0pt height\dimexpr\ht\strutbox+"
+            + layout.pad_y + r"\relax depth\dimexpr\dp\strutbox+" + layout.pad_y + r"\relax}",
+        ]
+        if flexible:
+            setup.append(r"  \renewcommand{\tabularxcolumn}[1]{m{#1}}")
+        if any(unit == "%" for _, unit in layout.tracks):
+            setup.append(r"  \setlength{\thuTrackWidth}{\dimexpr\thuTableWidth"
+                         + ("-" + gap) * (len(layout.tracks) - 1) + r"\relax}")
+        dirs = {"l": r"\raggedright", "c": r"\centering", "r": r"\raggedleft"}
+        spec = []
+        for (value, unit), align in zip(layout.tracks, aligns):
+            if unit == "auto":
+                spec.append(align)
+                continue
+            prefix = dirs[align] + r"\arraybackslash"
+            if unit == "fr":
+                scale = value * flexible / weight
+                # X distributes content width. Weight both pads too, as Typst does.
+                correction = 2 * (scale - 1)
+                spec.append(rf">{{\hsize={scale:.8f}\hsize\advance\hsize by {correction:.8f}\tabcolsep"
+                            + r"\linewidth=\hsize" + prefix + "}X")
+            else:
+                if unit == "%":
+                    width = f"{value / 100:.8f}" + r"\thuTrackWidth"
+                else:
+                    width = f"{value:g}" + ("bp" if unit == "pt" else unit)
+                spec.append(">{" + prefix + r"}m{\dimexpr " + width + r"-2\tabcolsep\relax}")
+        columns = (r"!{\hspace{" + gap + "}}").join(spec)
+        env = "tabularx" if flexible else "tabular"
+        size = r"{\thuTableWidth}" if flexible else ""
+        return setup, rf"  \begin{{{env}}}{size}{{{columns}}}", rf"  \end{{{env}}}"
+
     def emit_table(self, block: M.Table, ctx: EmitContext) -> str:
         ncols = max((sum(max(c.colspan, 1) for c in row) for row in block.rows),
                     default=1)
@@ -305,12 +347,16 @@ class LatexEmitter:
         if len(aligns) < ncols:
             aligns = aligns + ["c"] * (ncols - len(aligns))
         spec = "".join(aligns[:ncols])
+        setup, begin, end = [], r"  \begin{tabular}{" + spec + "}", r"  \end{tabular}"
+        if block.layout:
+            setup, begin, end = self.table_spec(block.layout, aligns)
         note_pairs = []
         for entry in block.note or []:
             text = self.emit_inlines(entry.text, ctx).strip()
             if text:
                 note_pairs.append((entry.marker, text))
         lines = ["\\begin{table}", "  \\centering"]
+        lines.extend(setup)
         if note_pairs:
             lines.append("  \\begin{threeparttable}")
         caption = self.emit_inlines(block.caption, ctx).strip()
@@ -320,7 +366,7 @@ class LatexEmitter:
             info = self.registry.lookup(block.label)
             if info:
                 lines.append("  \\label{" + info.latex + "}")
-        lines.append(f"  \\begin{{tabular}}{{{spec}}}")
+        lines.append(begin)
         lines.append("    \\toprule")
         rows = [[M.Cell(content=c.content, colspan=c.colspan, rowspan=c.rowspan)
                  for c in row] for row in block.rows]
@@ -328,13 +374,23 @@ class LatexEmitter:
         for ridx, row in enumerate(rows):
             for cidx, cell in enumerate(row):
                 if cell.colspan == 0 and cidx > 0:
-                    rows[ridx][cidx - 1].colspan += 1
+                    anchor = cidx - 1
+                    while anchor > 0 and row[anchor].colspan == 0:
+                        anchor -= 1
+                    row[anchor].colspan += 1
                 if cell.rowspan == 0 and ridx > 0 and cidx < len(rows[ridx - 1]):
-                    rows[ridx - 1][cidx].rowspan += 1
+                    anchor = ridx - 1
+                    while anchor > 0 and cidx < len(rows[anchor]) and rows[anchor][cidx].rowspan == 0:
+                        anchor -= 1
+                    if cidx < len(rows[anchor]):
+                        rows[anchor][cidx].rowspan += 1
         for ridx, row in enumerate(rows):
             cells: list[str] = []
             for cell in row:
-                if cell.colspan == 0 or cell.rowspan == 0:
+                if cell.colspan == 0:
+                    continue
+                if cell.rowspan == 0:
+                    cells.append("")
                     continue
                 body = self.emit_inlines(cell.content, ctx).strip()
                 if cell.colspan > 1:
@@ -348,7 +404,7 @@ class LatexEmitter:
             if block.header_rows and ridx + 1 == block.header_rows:
                 lines.append("    \\midrule")
         lines.append("    \\bottomrule")
-        lines.append("  \\end{tabular}")
+        lines.append(end)
         if note_pairs:
             if note_pairs[0][0] is not None:
                 # 字典形态 (a: [..], b: [..])：每条独立成条。使用 threeparttable 默认的

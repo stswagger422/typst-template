@@ -48,6 +48,11 @@
 
   #biaoge(
     caption: [示例表格],
+    columns: (3cm, 1fr),
+    width: 80%,
+    column-gutter: 8pt,
+    inset: (x: 4pt, y: 2pt),
+    align: (left, right),
     body: [
       | *名称*         | *数值*     |
       | -------------- | ---------: |
@@ -60,6 +65,7 @@
 
   #biaoge(
     caption: [整体说明表格],
+    columns: (40%, 60%),
     body: [
       | *甲* | *乙* |
       | ---- | ---- |

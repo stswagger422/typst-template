@@ -4,138 +4,173 @@
 // tablem包: 允许使用类markdown语法绘制表格
 #import "@preview/tablem:0.2.0": tablem
 
+#let _render-table(caption, body, note, tracks, alignment, target, gap, padding) = {
+  let explicit-width = target != auto
+  if gap == auto {
+    gap = if tracks == auto and not explicit-width { 1.5em } else { 0pt }
+  }
+
+  let render = tablem.with(
+    render: (caption, columns: auto, headline, ..cells) => {
+      let widths = if tracks == auto {
+        if explicit-width { (1fr,) * columns } else { (auto,) * columns }
+      } else { tracks }
+      assert(type(widths) == array and widths.len() == columns, message: "columns 需与表格列数一致")
+      let aligns = if type(alignment) == array { alignment } else { (alignment,) * columns }
+      assert(aligns.len() == columns, message: "align 需与表格列数一致")
+      assert(aligns.all(a => a in (left, center, right)), message: "align 仅支持 left、center、right")
+      set text(11pt)
+      block(width: target, breakable: true, above: 0pt, below: 0pt, layout(area => {
+        // 百分比按扣除列间距后的宽度计算，避免总和为 100% 时表格溢出。
+        assert(type(gap) == length and gap.to-absolute() >= 0pt, message: "column-gutter 应为非负长度")
+        let available = area.width - gap.to-absolute() * (columns - 1)
+        assert(available > 0pt, message: "列间距超过表格宽度")
+        let sizes = widths.map(w => if type(w) == ratio { w * available } else { w })
+        assert(sizes.all(w => w == auto or (type(w) == length and w.to-absolute() > 0pt)
+          or (type(w) == fraction and w > 0fr)), message: "columns 请使用 auto、正长度、百分比或正 fr 值")
+        let fixed = sizes.filter(w => type(w) == length).sum(default: 0pt).to-absolute()
+        assert(fixed <= available + 0.01pt, message: "固定列宽与列间距之和超过表格宽度")
+        [
+          #set par(leading: 0.2em, spacing: 0pt, first-line-indent: 0pt)
+          #let firstHeader = state("fh", true)//标记是否是第一个表头的状态
+          // 表格本体。tail 为追加在底线之后的内容（仅带表注时使用）。
+          // at/first 只在量取表格宽度时由外层传入：被 measure 的表格是以匿名位置排版的，
+          // 在那种位置上查不到本文的图表编号与 state，必须改用外层捕获的真实位置。
+          #let make-table(at: none, first: none, ..tail) = table(
+            columns: sizes,
+            column-gutter: gap,
+            inset: padding,
+            stroke: none,
+            align: (x, y) => aligns.at(x) + horizon,
+            table.hline(y: 1, stroke: 1.5pt),
+            table.hline(y: 2, stroke: 1pt),
+            table.header(
+              // 自动“续表”的实现方式
+              table.cell(colspan: columns, inset: 0pt, align: center + horizon, [
+                #set text(11pt)
+                #v(12pt) // 表题段前 12pt
+                #context {
+                  let is-first = if first == none { firstHeader.get() } else { first }
+                  let at-real = if at == none { here() } else { at }
+                  if is-first {
+                    [表]
+                    if first == none {
+                      firstHeader.update(false)
+                    }
+                  } else {
+                    [续表]
+                  }
+                  let loc = query(selector(figure.where(kind: table)).before(at-real)).last().location()
+                  chinesenumbering(
+                    counter("chapter").at(loc).first(),
+                    counter(figure.where(kind: table)).at(loc).first(),
+                    location: loc, kind: "table",
+                  ) //手动生成表的编号
+                }
+                #h(1em)
+                #caption //表题本体
+                #v(6pt) // 表题段后 6pt
+              ]),
+              ..headline.children, //表头
+            ),
+            ..cells, //表格的其余部分
+            table.hline(stroke: 1.5pt),
+            ..tail,
+          )
+          #if note == none {
+            make-table()
+          } else {
+            // 表注：宽度取表格的实际宽度，与表格左缘对齐（对应 LaTeX 侧 threeparttable 的 tablenotes）。
+            // 做法是先量出表格宽度和表注高度，再给表格加一条与表注等高、每页重复的空白尾行：
+            // 排版引擎会在每一页为这条尾行预留空间，所以表格跨页时表注始终紧跟最后一行，不会单独落到下一页。
+            // 表注排在表格之后，再用负间距上移，填入尾行预留的空白。
+            context layout(size => {
+              let gap = 6pt // 表注首行与表格底线的间距
+              let width = measure(make-table(at: here(), first: true), width: size.width).width
+              let items = if type(note) == dictionary { note.pairs() } else { () }
+              // 注意：block 的 inset 在外层 code 上下文求值，彼时字号仍是正文的 12pt，
+              // 所以这里用字号常量显式计算，不能用 em（那会得到 12pt 基准的 1.5em=18pt）
+              let nem = 字号.五号
+              let note-block = block(
+                width: width,
+                inset: (left: if items.len() > 0 { 1.5 * nem } else { 0pt }),
+                above: 0pt,
+                below: 0pt,
+                breakable: false,
+              )[
+                #set align(left)
+                // 行框取固定比例（而非默认的“大写字母高度到基线”，那会让纯中文行的行距只有约 9pt），
+                // 行距恒为 1.3 倍字号（13.65pt），与 LaTeX 侧五号字一致，不会因某行是否含西文而忽疏忽密。
+                // bottom-edge 的长度以基线为原点，向下为负。
+                #set text(字号.五号, top-edge: 0.88em, bottom-edge: -0.22em)
+                #set par(leading: 0.2em, spacing: 0pt, first-line-indent: 0pt, justify: true)
+                #if items.len() > 0 {
+                  // 字典形态：对应 threeparttable 默认的 tablenotes 版式——标签位于左缘内缩 0.8em 处，
+                  // 正文与续行都从 1.5em 起。标签装进 0.7em 宽的盒子里，避免上标撑高首行行框；
+                  // 条与条之间的 spacing 补上段落之间缺失的行距，使所有行保持同一 13.65pt 基线网格。
+                  for (mark, txt) in items {
+                    par(spacing: 0.2em)[#h(-0.7em)#box(width: 0.7em)[#move(dy: -0.3em, text(0.7em, mark))]#txt]
+                  }
+                } else {
+                  // 内容形态：整体说明，自动加“注：”前缀，正文与续行缩进 2.5em
+                  par(hanging-indent: 2.5em)[注：#h(0.5em)#note]
+                }
+              ]
+              let height = measure(note-block).height
+              [
+                #make-table(
+                  table.footer(
+                    table.cell(colspan: columns, inset: 0pt, block(height: height + gap)),
+                  ),
+                )
+                #v(-height, weak: false)
+                #note-block
+                #v(12pt)
+              ]
+            })
+          }
+          #firstHeader.update(true)
+        ]
+      }))
+    },
+  )
+  render(caption, body)
+}
+
 // 可以自动显示续表题的三线表（见《写作指南》2.3.19（图、表和表达式），页12-13）
 // note: 表注，与表格等宽、左缘对齐，排在表格底线之下，五号字；表格跨页时，表注始终
 // 紧跟表格最后一行，不会单独落到下一页。接受两种形态：
 //   字典 (a: [..], b: [..]) → 每条附注独立成条，上标 a/b 作标签，对应 threeparttable
 //                            默认的 tablenotes 版式（标签内缩 0.8em，正文与续行 1.5em 起）；
 //   内容 [..]              → 整体说明，自动加“注：”前缀，正文与续行缩进 2.5em。
-#let three_line_table(caption, body, note: none, settings: none) = {
-  let render = tablem.with(
-    render: (caption, columns: auto, headline, ..cells) => {
-      [
-        #set text(11pt)
-        #set par(leading: 0.2em, spacing: 0pt, first-line-indent: 0pt)
-        #let firstHeader = state("fh", true)//标记是否是第一个表头的状态
-        // 表格本体。tail 为追加在底线之后的内容（仅带表注时使用）。
-        // at/first 只在量取表格宽度时由外层传入：被 measure 的表格是以匿名位置排版的，
-        // 在那种位置上查不到本文的图表编号与 state，必须改用外层捕获的真实位置。
-        #let make-table(at: none, first: none, ..tail) = table(
-          columns: columns,
-          column-gutter: 1.5em,
-          inset: (
-            x: 1em,
-            y: 3pt,
-          ),
-          stroke: none,
-          align: center + horizon,
-          table.hline(y: 1, stroke: 1.5pt),
-          table.hline(y: 2, stroke: 1pt),
-          table.header(
-            // 自动“续表”的实现方式
-            table.cell(colspan: columns, inset: 0pt, [
-              #set text(11pt)
-              #v(12pt) // 表题段前 12pt
-              #context {
-                let is-first = if first == none { firstHeader.get() } else { first }
-                let at-real = if at == none { here() } else { at }
-                if is-first {
-                  [表]
-                  if first == none {
-                    firstHeader.update(false)
-                  }
-                } else {
-                  [续表]
-                }
-                let loc = query(selector(figure.where(kind: table)).before(at-real)).last().location()
-                chinesenumbering(
-                  counter("chapter").at(loc).first(),
-                  counter(figure.where(kind: table)).at(loc).first(),
-                  location: loc, kind: "table",
-                ) //手动生成表的编号
-              }
-              #h(1em)
-              #caption //表题本体
-              #v(6pt) // 表题段后 6pt
-            ]),
-            ..headline.children, //表头
-          ),
-          ..cells, //表格的其余部分
-          table.hline(stroke: 1.5pt),
-          ..tail,
-        )
-        #if note == none {
-          make-table()
-        } else {
-          // 表注：宽度取表格的实际宽度，与表格左缘对齐（对应 LaTeX 侧 threeparttable 的 tablenotes）。
-          // 做法是先量出表格宽度和表注高度，再给表格加一条与表注等高、每页重复的空白尾行：
-          // 排版引擎会在每一页为这条尾行预留空间，所以表格跨页时表注始终紧跟最后一行，不会单独落到下一页。
-          // 表注排在表格之后，再用负间距上移，填入尾行预留的空白。
-          context layout(size => {
-            let gap = 6pt // 表注首行与表格底线的间距
-            let width = measure(make-table(at: here(), first: true), width: size.width).width
-            let items = if type(note) == dictionary { note.pairs() } else { () }
-            // 注意：block 的 inset 在外层 code 上下文求值，彼时字号仍是正文的 12pt，
-            // 所以这里用字号常量显式计算，不能用 em（那会得到 12pt 基准的 1.5em=18pt）
-            let nem = 字号.五号
-            let note-block = block(
-              width: width,
-              inset: (left: if items.len() > 0 { 1.5 * nem } else { 0pt }),
-              above: 0pt,
-              below: 0pt,
-              breakable: false,
-            )[
-              #set align(left)
-              // 行框取固定比例（而非默认的“大写字母高度到基线”，那会让纯中文行的行距只有约 9pt），
-              // 行距恒为 1.3 倍字号（13.65pt），与 LaTeX 侧五号字一致，不会因某行是否含西文而忽疏忽密。
-              // bottom-edge 的长度以基线为原点，向下为负。
-              #set text(字号.五号, top-edge: 0.88em, bottom-edge: -0.22em)
-              #set par(leading: 0.2em, spacing: 0pt, first-line-indent: 0pt, justify: true)
-              #if items.len() > 0 {
-                // 字典形态：对应 threeparttable 默认的 tablenotes 版式——标签位于左缘内缩 0.8em 处，
-                // 正文与续行都从 1.5em 起。标签装进 0.7em 宽的盒子里，避免上标撑高首行行框；
-                // 条与条之间的 spacing 补上段落之间缺失的行距，使所有行保持同一 13.65pt 基线网格。
-                for (mark, txt) in items {
-                  par(spacing: 0.2em)[#h(-0.7em)#box(width: 0.7em)[#move(dy: -0.3em, text(0.7em, mark))]#txt]
-                }
-              } else {
-                // 内容形态：整体说明，自动加“注：”前缀，正文与续行缩进 2.5em
-                par(hanging-indent: 2.5em)[注：#h(0.5em)#note]
-              }
-            ]
-            let height = measure(note-block).height
-            [
-              #make-table(
-                table.footer(
-                  table.cell(colspan: columns, inset: 0pt, block(height: height + gap)),
-                ),
-              )
-              #v(-height, weak: false)
-              #note-block
-              #v(12pt)
-            ]
-          })
-        }
-        #firstHeader.update(true)
-      ]
-    },
-  )
-  render(caption, body)
+#let three_line_table(
+  caption, body, note: none, settings: none,
+  columns: auto, align: center, width: auto, column-gutter: auto, inset: (x: 1em, y: 3pt),
+) = {
+  // tablem 的 columns 是解析出的实际列数，跨列标题和页尾必须使用这个整数。
+  _render-table(caption, body, note, columns, align, width, column-gutter, inset)
 }
 
 // biaoge: 可以生成带有标签和表题的三线表（见《写作指南》2.3.19（图、表和表达式），页12-13）
 // note: 表注。字典形态 (a: [..], b: [..]) 与单元格内 #super[a] 等上标标记一一对应，
 //       每条独立成条；内容形态 [..] 为整体说明，自动加“注：”前缀。
 // kind: table 必须显式写出：带表注时表格被 context/layout 包裹，figure 无法自动识别出表格类型
-#let biaoge(caption: [未命名表格], body: [], note: none, label: none, settings: none) = {
-  align(center)[
+#let _center-table = align.with(center)
+#let biaoge(
+  caption: [未命名表格], body: [], note: none, label: none, settings: none,
+  columns: auto, align: center, width: auto, column-gutter: auto, inset: (x: 1em, y: 3pt),
+) = {
+  _center-table[
     // 续表标题在表头中绘制，保留 figure 供清单和交叉引用查询。
     #show figure.where(kind: table): set block(breakable: true)
     #show figure.where(kind: table): it => it.body
     #figure(
       kind: table,
       caption: caption,
-      three_line_table(caption, body, note: note, settings: settings),
+      three_line_table(
+        caption, body, note: note, settings: settings, columns: columns, align: align,
+        width: width, column-gutter: column-gutter, inset: inset,
+      ),
     ) #label
   ]
 }

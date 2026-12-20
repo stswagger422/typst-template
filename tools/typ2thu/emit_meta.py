@@ -183,7 +183,10 @@ def emit_thusetup(settings: dict, profile: Profile, emitter: LatexEmitter,
             f"Typst 文献样式 `{style}` 与 thuthesis 的 BibTeX 样式不一致，"
             "已沿用模板的 thuthesis-numeric")
 
-    lines = [HEADER, "\\input{thusetup}", "\\graphicspath{{figures/generated/}{figures/}}", "", "\\thusetup{"]
+    lines = [
+        HEADER, r"\input{thusetup}", r"\usepackage{tabularx}", r"\newlength{\thuTrackWidth}",
+        r"\graphicspath{{figures/generated/}{figures/}}", "", r"\thusetup{",
+    ]
     for i, (k, v) in enumerate(fields):
         comma = "," if i < len(fields) - 1 else ""
         if k == "include-spine":

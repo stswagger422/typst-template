@@ -53,6 +53,14 @@ class ParserTest(unittest.TestCase):
         self.assertEqual(headings[0].label, "chap:intro")
         self.assertEqual(headings[1].label, "sec:method")
 
+    def test_invalid_table_layout(self):
+        for option in ("columns: (1fr,)", "align: (left,)", "columns: (60%, 60%)",
+                       "inset: -2pt", "column-gutter: -1em"):
+            diag = Diagnostics()
+            tp.parse_chapter("#let main = [\n#biaoge(" + option +
+                             ", body: [\n| A | B |\n| --- | --- |\n| 1 | 2 |\n])\n]", "t.typ", diag)
+            self.assertTrue(diag.errors, option)
+
     def test_invalid_panel_layout(self):
         for body in ('columns: 0, body: ((image: "a.png", caption: [A]),)',
                      'body: ((caption: [A]),)', 'body: ()'):

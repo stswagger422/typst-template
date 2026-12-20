@@ -105,6 +105,14 @@ profile = "thuthesis_profile.toml"
 | `#algorithm(...)` | `algorithm` + `algorithmic` |
 | `#theorem[...]` 等 | thuthesis 已定义的定理环境 |
 
+### 三线表列宽
+
+`#biaoge` 与 `#three_line_table` 支持 `columns`、`align`、`width`、`column-gutter` 和 `inset`。示例见[使用手册](../MANUAL.md#64-表格)。转换时请使用字面量，长度单位支持 pt、em、mm、cm 和 in。整体宽度也支持百分比。列宽另支持 auto、百分比和 fr。内边距可用单个长度或 `(x: 4pt, y: 3pt)`。
+
+- 固定列和百分比列使用 array 的 m 列，按列宽扣除左右内边距。百分比基准为整表宽度减去所有列间距。
+- 含 fr 或只给了整体宽度时自动使用 tabularx。按比例分配的 X 列会补偿内边距，表注沿用 threeparttable。自动列的实际宽度随两端字体和断行而变化。
+- 以上参数用于模板三线表。原生 `#figure(table(...))` 仍按原有方式转换。LaTeX 转换器生成普通浮动表，不自动转换为跨页 longtable；超长表格请检查输出分页。
+
 ### 组合图
 
 `#tupian(body: ((image: "images/waveform.png", caption: [时域], label: <wave>), (image: "images/spectrum.png", caption: [频域], label: <freq>)), columns: 2, caption: [信号], label: <signal>)` 转换为一个 figure 下的多个 subfigure。ThuThesis 7.7.1 已加载 subcaption。总图和子图均可使用 `@` 引用，插图清单只列总图。

@@ -160,7 +160,7 @@ class LayoutTest(unittest.TestCase):
             path = root / "chapters/chapter1.typ"
             rows = "".join(f"| {i} | 数据{i} |\n" for i in range(90))
             body = ('#import "_common.typ": *\n#let main = [\n= 长标题测试\n== ' +
-                    '节标题测试' * 9 + '\n#biaoge(caption: [跨页数据], note: (a: [末页表注],), body: [\n'
+                    '节标题测试' * 9 + '\n#biaoge(width: 85%, columns: (1fr, 2fr), align: (left, right), caption: [跨页数据], note: (a: [末页表注],), body: [\n'
                     '| 序号 | 试验数据 |\n| --- | --- |\n' + rows + '])\n'
                     '#tupian(body: "images/waveform.png", caption: [' + '长图题测试' * 18 + '])\n]')
             path.write_text(body, encoding="utf-8")
@@ -297,3 +297,37 @@ class LayoutTest(unittest.TestCase):
                       "中国,CN000001[P]", "测试网页[EB/OL]", "测试报告[R].北京:测试研究院",
                       "测试论文[J]", "etal."):
             self.assertIn(token, text)
+
+    def test_table_width_and_alignment(self):
+        def prepare(root):
+            source = ['#import "_common.typ": *', '#let main = [', '= 列宽测试']
+            for opts in ('width: 80%, columns: (3cm, 1fr, 2fr)',
+                         'columns: (20%, 30%, 50%)', 'width: 10cm',
+                         'columns: (auto, 1fr, 2fr)', 'columns: (3cm, 4cm, 5cm)'):
+                source.append('#biaoge(' + opts + ', column-gutter: 6pt, inset: (x: 4pt, y: 3pt), '
+                              'align: (left, center, right), caption: [参数说明], body: [\n'
+                              '| 参数 | 数值 | 说明 |\n| --- | --- | --- |\n'
+                              '| 转速 | 3000 | 工作转速 |\n], note: [表注测试])\n')
+            source.append(']')
+            (root / "chapters/chapter1.typ").write_text("\n".join(source), encoding="utf-8")
+
+        def check(doc):
+            from check_format import spans
+            cm = 72 / 2.54
+            page = next(p for p in doc if "工作转速" in p.get_text())
+            lines = [r["rect"] for r in page.get_drawings() if r["width"] == 1.5]
+            self.assertEqual(len(lines), 10)
+            for i, width in enumerate((12*cm, 15*cm, 10*cm, 15*cm, 12*cm+12)):
+                rule = lines[i*2]
+                self.assertAlmostEqual(rule.width - 1.5, width, delta=.1)
+                middle = page.rect.width / 2
+                left = middle - width / 2
+                def cell(token):
+                    return [s["bbox"] for s in spans(page) if token == s["text"] or (token == "表注测试" and token in s["text"])][i]
+                self.assertAlmostEqual(cell("参数说明")[0] + 22 - 20.625, middle, delta=1)
+                self.assertAlmostEqual(cell("转速")[0], left+4, delta=.2)
+                self.assertAlmostEqual(cell("工作转速")[2], left+width-4, delta=.2)
+                self.assertAlmostEqual(cell("表注测试")[0], left, delta=.2)
+                if i == 0:
+                    self.assertAlmostEqual(cell("3000")[0]+11, left+3*cm+6+(width-3*cm-12)/6, delta=.2)
+        self.render(prepare=prepare, check=check)
