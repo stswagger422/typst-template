@@ -37,6 +37,11 @@
     - [10.2 盲审版本](#102-盲审版本)
     - [10.3 整理论文](#103-整理论文)
     - [10.4 检查 PDF](#104-检查-pdf)
+    - [10.5 工科论文组件](#105-工科论文组件)
+    - [10.6 外部数据与横向长表](#106-外部数据与横向长表)
+    - [10.7 符号、缩略语和单位](#107-符号缩略语和单位)
+    - [10.8 草稿、修订与定稿](#108-草稿修订与定稿)
+    - [10.9 章节导出、统计与提交检查](#109-章节导出统计与提交检查)
   - [11. 转换为 LaTeX](#11-转换为-latex)
     - [11.1 准备环境](#111-准备环境)
     - [11.2 转换与编译](#112-转换与编译)
@@ -88,7 +93,9 @@
 ├── MAPPING.md               # 模板与写作指南详细映射表
 ├── README.md                # 项目介绍
 ├── MANUAL.md                # 本文件
+├── data/                    # 外部 CSV 和 Excel 数据
 ├── tools/
+│   ├── thesis.py            # 全文编译、章节导出、统计与检查
 │   ├── convert.py           # Typst 转 LaTeX 入口
 │   ├── convert.toml         # 输入、输出和模板路径
 │   ├── thuthesis_profile.toml  # 字段映射及默认值
@@ -98,7 +105,9 @@
 ├── chapters/
 │   ├── _common.typ          # 章节公共导入模块
 │   ├── intro.typ            # 示例教程章节
-│   └── chapter1.typ         # 第一章示例
+│   ├── chapter1.typ         # 公式和子图示例
+│   ├── research.typ         # 工科论文示例
+│   └── workbench.typ        # 可选的高级示例
 └── images/
     └── tupianhint.png       # 示例图片
 ```
@@ -456,7 +465,7 @@ $ f(x) &= (x + 1)^2 + \
 
 `图编号分隔符`、`表编号分隔符`、`公式编号分隔符` 分别接受 `"."` 或 `"-"`，标题层级保持点号。与 ThuThesis 一致，默认不将附录图、表或公式收入清单。需要时设 `附录图表入清单: true`。
 
-`数学字体: auto` 使用当前字体方案的数学字体。正式中文稿建议 Cambria Math。也可指定 Latin Modern Math 或 New Computer Modern Math。数学风格选项控制常用数学符号，具体字形取决于字体。
+`数学字体: auto` 使用当前字体方案的数学字体。默认使用 Cambria Math，正式稿请确认两端均已安装。也可指定 Latin Modern Math 或 New Computer Modern Math。数学风格选项控制常用数学符号，具体字形取决于字体。
 
 | 风格 | 大写希腊字母 | 偏微分 | 不等号 | 实部、虚部 |
 |---|---|---|---|---|
@@ -558,6 +567,8 @@ set page(margin: (top: 3cm, bottom: 3cm, left: 3cm, right: 3cm))
 
 ### 9.3 章节标题样式
 
+各级节标题的固定行距均为 20 pt，段后空 6 pt。节标题后接普通正文时，从标题末行基线量到正文首行基线应为 26 pt。不要另外插入空行或手动垂直间距。
+
 在 `src/styles/document.typ` 的 `heading_style_handler` 函数中调整字号和间距：
 
 ```typst
@@ -613,7 +624,174 @@ rtk typst compile main.typ main.pdf
 rtk proxy python tools/check_format.py main.pdf --report format-report.md
 ```
 
-对打印版加 `--print` 检查单面材料的背页和右页起始。加 `--strict` 时发现问题返回非零。检查器读取 Typst PDF 的书签、字形和坐标，检查纸张、页码、篇眉页脚、摘要、关键词、委员会名单、致谢、声明，并抽查正文和文献缩进。摘要按提取字符估算，复杂公式和特殊符号需要人工核对。随仓短摘要会触发字数提示。
+对打印版加 `--print` 检查单面材料的背页和右页起始。加 `--strict` 时发现问题返回非零。检查器读取 Typst PDF 的书签、字形和坐标，检查纸张、页码、篇眉页脚、摘要、关键词、委员会名单、致谢、声明，并抽查正文和文献缩进。摘要按提取字符估算，复杂公式和特殊符号需要人工核对。正式稿请更换示例摘要，检查中英文内容和关键词的对应关系。
+
+### 10.5 工科论文组件
+
+[工科论文示例](chapters/research.typ) 已接入 `main.typ`。使用 `#import "_common.typ": *` 导入组件。需要试用 Excel、横向页、跨行子图和修订时，在 `#research` 后、参考文献前增加以下两行。正式写作时可移除示例章节。
+
+```typst
+#import "chapters/workbench.typ": main as workbench
+#workbench
+```
+
+**编号与引用**
+
+Typst 原生支持 `math.equation` 的 `numbering: none` 和自定义编号函数。下面的接口同时处理公式清单、引用和 LaTeX 转换，不需要 i-figured。
+
+```typst
+#equation(body: $x = 0$, numbered: false)
+#equation(body: $v = 0$, tag: "IC", label: <initial-condition>)
+$ x = a $ <left-eq>
+$ y = b $ <right-eq>
+
+由 @initial-condition 和 #refs(<left-eq>, <right-eq>) 可知……
+```
+
+不编号公式不接受标签。自定义编号只写括号内的值，不占用自动序号。编号公式和子公式可进公式清单。变量解释直接在下一个自然段写“式中，……”即可。
+
+`#refs` 按传入顺序合并相邻编号，使用同类标签，不要混放图片和表格。普通图、表、公式、子图、章节和定理均可引用。相邻两图显示为“图 3.1～3.2”，不连续项用顿号或“和”连接。子图范围须属于同一组图。请使用正文中的标签，不要传文献键。
+
+```typst
+#theorem(title: [对称性], label: <thm-sym>)[实对称矩阵的特征值均为实数。]
+#proof[在此写出证明。]
+#algorithm(
+  caption: [计算频率], label: <alg-frequency-example>,
+  input: [质量与刚度], output: [频率],
+  steps: ([读入参数], [计算并返回结果]),
+)
+由 @thm-sym 可知……计算步骤见 @alg-frequency-example 。
+```
+
+算法沿用 `#algorithm` 接口，Typst 采用 [algorithmic 1.0.7](https://typst.app/universe/package/algorithmic/)，首次编译时需下载该包。两端均使用三线布局、中文输入输出和步骤行号。指南没有单独规定算法样式，模板采用正文的 12 pt 字号和 20 pt 行距。嵌套条件和循环中的关键字要用引号，例如 `("if": [$x > 0$], then: ([处理正值],), "else": ([处理其余值],))`，见[完整示例](tools/CONVERSION.md#算法)。
+
+定理、引理、定义、推论、命题、假设、公理、猜想、例、注和算法分类型按章计数。证明无单独编号。数学模式内可直接使用下列写法。
+
+```typst
+$ matbold(M) ddot(x) + vecbold(f) $
+$ diff(t), quad deriv(x,t), quad pderiv(x,t) $
+$ trans(M), quad inv(M), quad norm(x), quad diag(a,b), quad real(z), quad imag(z) $
+```
+
+**不规则子图**
+
+`#tupian` 的 `columns` 可填列数，也可用 `(2fr, 1fr)` 等列宽数组。分图按行填入空位。`colspan` 和 `rowspan` 默认均为 1，子图 `width` 相对于它占用的区域，`height` 可用固定长度。`fit` 取 `"contain"`（完整显示）、`"cover"`（填满指定框）或 `"stretch"`（拉伸）。`align` 可用 left、center 或 right。见 [完整示例](chapters/workbench.typ)。
+
+```typst
+#tupian(
+  columns: (2fr, 1fr), caption: [信号对照], label: <panel-group>,
+  body: (
+    (image: "images/waveform.png", caption: [时域], rowspan: 2, label: <wave>),
+    (image: "images/spectrum.png", caption: [幅值谱], label: <amp>),
+    (image: "images/spectrum.png", caption: [对照], label: <control>),
+    (image: "images/waveform.png", caption: [全宽], colspan: 2, height: 3cm, fit: "contain"),
+  ),
+)
+```
+
+### 10.6 外部数据与横向长表
+
+将 UTF-8 CSV 放到项目根目录下的 `data/`。接口每次编译重读文件，第一行作为表头。CSV 使用逗号分隔，数据中的逗号按 CSV 规则用双引号包裹。文本按字面量输出。`precision` 设置数据行中所有数值的小数位数，省略时保留读入的值。
+
+```typst
+#datatable(
+  file: "data/results.csv", caption: [扫频结果], label: <scan-table>,
+  columns: (1fr, 1fr, 1fr), precision: 3,
+)
+```
+
+例如在 MATLAB 中，将仿真结果表 `results` 写入同一路径即可更新论文表格。
+
+```matlab
+writetable(results, fullfile(thesisRoot, 'data', 'results.csv'), 'Encoding', 'UTF-8');
+```
+
+Excel 文件使用 `.xlsx`。Typst 首次使用时需获取 `@preview/spreet:0.2.0`。转换到 LaTeX 时需要安装 `openpyxl`。`sheet` 可用从 0 开始的序号或工作表名称。读取表格值，不复制工作簿样式。含公式的工作簿请先在 Excel 中重算并保存。
+
+```typst
+#datatable(file: "data/example.xlsx", sheet: 0, precision: 2, caption: [工作簿数据])
+```
+
+**多级表头和局部横线**
+
+`header-rows` 指表头数据行数，不含分隔线。`header-lines` 中每个三元组依次为第几行之后、起始列、结束列，均从 1 开始。Markdown 表格中的 `<` 合并到左侧，`^` 合并到上方。跨页时整个表头重复出现。
+
+```typst
+#biaoge(
+  caption: [试验结果], header-rows: 2,
+  header-lines: ((1, 2, 3),),
+  body: [
+    | 工况 | 振幅 | < |
+    | --- | --- | --- |
+    | ^ | 水平 | 垂直 |
+    | A | 0.12 | 0.14 |
+  ],
+)
+```
+
+`#landscape[...]` 单独起横向页面，结束后恢复纵向。Typst 按内容自动续表。`long: true` 让 LaTeX 使用 longtable 或 xltabular，重复表头和续表题，末页输出表注。长表本身不要再放进不可拆分的块中。跨页处避免纵向合并单元格。
+
+```typst
+#landscape[
+  #datatable(
+    file: "data/results.csv", long: true, width: 95%,
+    caption: [转速扫描], label: <wide-scan>,
+    note: [数据来自本轮试验。],
+  )
+]
+```
+
+### 10.7 符号、缩略语和单位
+
+编辑 [matter/terms.json](matter/terms.json)。`symbols` 下每个键包含 symbol、description、unit，`abbreviations` 下每个键包含 zh、en。符号使用字母或 Unicode 希腊字母，复合公式仍用数学模式。定义保留在一个文件中，正文举例如下。
+
+```typst
+转子质量为 #symbol("mass")，角速度为 #symbol("speed")。
+$ symbol("mass") ddot(x) = F $
+#abbr("AMB") 的控制器。再次使用 #abbr("AMB")。
+#qty(3000, "r/min")、#qty(3.2e-5, "m")、#qty(25, "°C")、#qty(1.25, "mm", sig: 4)
+```
+
+启用 `符号表` 时，按拉丁字母、希腊字母和缩略语追加已调用的条目，保留 `matter/notation.typ` 的手写内容。直接写 `$m$` 不会登记。`缩略语展开` 可设为 `"全文"` 或 `"每章"`，首次调用给出中英文全称。`#qty` 将数值和单位保持在同一行；`precision` 指小数位数，`sig` 指有效数字，二者选一。复合单位可写 `"N/m"` 或 `"m/s^2"`。
+
+### 10.8 草稿、修订与定稿
+
+在 `metadata.typ` 中设置 `写作模式`。默认“定稿”。盲审使用定稿。修订标记适用于段落内的文字内容。
+
+```typst
+#todo[复核该处数据]
+#added[新增内容]
+#deleted[不再使用的内容]
+#replaced[原句][修订后的句子]
+```
+
+| 模式 | 正文 | 末尾汇总 |
+|---|---|---|
+| 草稿 | 显示待办，采用修改后的文字 | 待办和修改记录 |
+| 修订 | 新增标蓝、删除划线，显示待办 | 待办和修改记录 |
+| 定稿 | 仅保留修改后的文字 | 无 |
+
+可临时执行 `rtk typst compile --input mode=修订 main.typ review.pdf`。命令行覆盖只作用于本次 Typst 编译。LaTeX 转换读取 `metadata.typ`。定稿隐藏的待办仍由提交检查报告。
+
+### 10.9 章节导出、统计与提交检查
+
+在项目根目录运行。需要 Typst 0.15.1、Python 3.11+ 和 PyMuPDF。默认生成 `output/thesis.pdf` 和 `output/audit.md`。
+
+```powershell
+rtk proxy python tools/thesis.py
+rtk proxy python tools/thesis.py --chapters 1,3
+rtk proxy python tools/thesis.py --mode 修订 --chapters all --out output/review
+rtk proxy python tools/thesis.py --submit --out output/final
+rtk proxy python tools/thesis.py --submit --print --out output/print
+```
+
+`tools/thesis.py --print` 本次直接编译打印版并检查空白背页，不修改配置。`tools/check_format.py --print` 仅检查已生成的打印 PDF。提交检查还核对封面学位与导师字段、名单、授权书及后置材料。
+
+先完整编译，再按正文目录导出 `chapter-01.pdf` 等文件。保留原始页码、图表编号和跨章引用文字。独立文件中指向其他章节的链接不能跳到被排除的页面。
+
+报告按章统计估算字数、图、表、行间公式、引用文献种数，并汇总附录、待办与修订。还检查未使用和重复符号、重复标签、图表引用位置、文献字段和 DOI、位图分辨率、字体嵌入、页尾孤立标题、占位符、盲审姓名、单位间距及标点。无法解析的引用会由 Typst 中止编译，先按终端定位修复后再检查。
+
+`--dpi 300` 是可调的位图提醒阈值。`--strict` 遇到报告问题返回非零；`--submit` 强制定稿并启用严格检查，未完成 TODO 也会触发失败。示例稿中的作者及简历占位内容会触发提交提醒。文字识别与版面规则属于抽查，图片中的姓名和未登记的变量仍需人工复核。不要把草稿目录、检查报告或论文源码直接作为盲审材料。
 
 ## 11. 转换为 LaTeX
 

@@ -18,6 +18,14 @@ class Inline:
 
 
 @dataclass
+class Writing(Inline):
+    kind: str = ""
+    args: list[str] = field(default_factory=list)
+    old: list[Inline] = field(default_factory=list)
+    new: list[Inline] = field(default_factory=list)
+
+
+@dataclass
 class Text(Inline):
     text: str = ""
 
@@ -132,7 +140,14 @@ class TermList(Block):
 
 
 @dataclass
+class Landscape(Block):
+    blocks: list[Block] = field(default_factory=list)
+
+
+@dataclass
 class Equation(Block):
+    numbered: bool = True
+    tag: str = ""
     math: "MathNode | None" = None
     label: str | None = None
 
@@ -159,6 +174,11 @@ class Subfigure:
     caption: list[Inline]
     label: str | None = None
     width: str | None = None
+    colspan: int = 1
+    rowspan: int = 1
+    height: str | None = None
+    fit: str = "contain"
+    align: str = "center"
 
 
 @dataclass
@@ -168,6 +188,7 @@ class Figure(Block):
     caption: list[Inline] = field(default_factory=list)
     legend: list[Inline] | None = None
     label: str | None = None
+    tracks: list[tuple[float, str]] = field(default_factory=list)
     panels: list[Subfigure] = field(default_factory=list)
     columns: int = 2
     column_gap: str = "12pt"
@@ -202,6 +223,8 @@ class TableLayout:
 
 @dataclass
 class Table(Block):
+    long: bool = False
+    rules: list[tuple[int, int, int]] = field(default_factory=list)
     rows: list[list[Cell]] = field(default_factory=list)
     header_rows: int = 1
     caption: list[Inline] = field(default_factory=list)

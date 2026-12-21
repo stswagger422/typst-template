@@ -33,8 +33,8 @@
   保密年限: 0,
   日期: datetime.today(),
 
-  关键词: ("Typst", "清华大学", "学位论文", "工科博士", "模块化"),
-  关键词_英: ("Typst", "Tsinghua University", "Thesis", "Engineering PhD", "Modularization"),
+  关键词: ("学位论文", "Typst", "LaTeX", "文档转换", "版式检查"),
+  关键词_英: ("thesis", "Typst", "LaTeX", "document conversion", "layout verification"),
 
   // 指导小组名单 (姓名, 职称, 单位)
   指导小组名单: (
@@ -82,6 +82,8 @@
   附表清单: true,
   合并图表清单: false,
   符号表: true,
+  写作模式: "定稿", // 草稿、修订、定稿
+  缩略语展开: "全文", // 全文、每章
   代码清单: false,
   右页起章: false,
 )

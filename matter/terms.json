@@ -1,0 +1,11 @@
+{
+  "symbols": {
+    "mass": {"symbol": "m", "description": "转子质量", "unit": "kg"},
+    "stiffness": {"symbol": "k", "description": "支承刚度", "unit": "N/m"},
+    "speed": {"symbol": "ω", "description": "角速度", "unit": "rad/s"}
+  },
+  "abbreviations": {
+    "AMB": {"zh": "主动磁轴承", "en": "Active Magnetic Bearing"},
+    "FFT": {"zh": "快速傅里叶变换", "en": "Fast Fourier Transform"}
+  }
+}

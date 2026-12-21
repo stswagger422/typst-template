@@ -7,3 +7,5 @@
 #import "../metadata.typ": settings
 #import "../thu-thesis.typ": subequations, apprefs, inlinecite, supercite
 #import "../src/pages/bilingual-bibliography.typ": bilingual-bibliography
+#import "../thu-thesis.typ": equation, refs, landscape, datatable
+#import "../src/writing.typ": *

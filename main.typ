@@ -43,6 +43,8 @@
 
 #import "chapters/chapter1.typ": main as chapter1
 #chapter1
+#import "chapters/research.typ": main as research
+#research
 
 // 仅列出正文引用的文献。英文条目的作者缩写由 TnTT 处理。
 #import "src/pages/bilingual-bibliography.typ": bilingual-bibliography

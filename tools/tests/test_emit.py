@@ -54,6 +54,15 @@ class EmitTest(unittest.TestCase):
         self.assertIn("@mastersthesis{t,", bib)
         self.assertIn("school = {清华大学}", bib)
 
+    def test_bare_url_before_comment_and_closing_bracket(self):
+        src = ("#let main = [\n详见 https://example.org/a_b/#name。保留此句。 // 注释\n"
+               "请查看 https://example.org/b]")
+        blocks = tp.parse_chapter(src, "urls.typ", self.diag)
+        latex = self.emitter.emit_blocks(blocks, EmitContext())
+        self.assertIn(r"\url{https://example.org/a_b/\#name}。保留此句。", latex)
+        self.assertIn(r"\url{https://example.org/b}", latex)
+        self.assertNotIn("注释", latex)
+
     def test_citations(self):
         self.assertIn("\\cite{AF2}", self.latex)
         self.assertIn("\\cite{AF3}", self.latex)

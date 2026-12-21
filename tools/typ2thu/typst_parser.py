@@ -25,7 +25,7 @@ from .model import (
     ContentValue,
     Emph,
     EnumList,
-    Equation,
+    Equation, Landscape, Writing,
     SubEquations, AppendixReferences,
     Figure,
     Subfigure,
@@ -122,8 +122,23 @@ TERM_RE = re.compile(r"^([ \t]*)/[ \t]+(.*)$")
 LABEL_TAIL_RE = re.compile(r"\s*<([^<>]+)>\s*$")
 BLOCK_MATH_RE = re.compile(r"^[ \t]*\$[ \t]")
 
+# Read bare links before looking for // comments. Leave sentence punctuation
+# and closing markup delimiters for the surrounding Typst parser.
+BARE_URL = re.compile(r"https?://[^\s<>\"\\\x60\[\]{}，。；：、！？（）“”‘’《》]+", re.I)
+
+
+def bare_url(text: str, pos: int, end: int) -> str:
+    match = BARE_URL.match(text, pos, end)
+    if not match:
+        return ""
+    url = match.group().rstrip(".,;:!?")
+    while url.endswith(")") and url.count(")") > url.count("("):
+        url = url[:-1]
+    return url
+
+
 BLOCK_FUNCS = {
-    "subequations", "apprefs", "figure", "tupian", "biaoge", "three_line_table",
+    "equation", "landscape", "datatable", "subequations", "apprefs", "figure", "tupian", "biaoge", "three_line_table",
     "algorithm", "theorem", "lemma", "definition", "proof", "corollary",
     "remark", "proposition", "assumption", "example", "exercise", "problem",
     "conjecture", "axiom", "pagebreak", "bibliography", "heading",
@@ -131,6 +146,7 @@ BLOCK_FUNCS = {
 }
 
 INLINE_FUNCS = {
+    "refs", "abbr", "symbol", "qty", "todo", "added", "deleted", "replaced",
     "footnote", "link", "super", "sub", "strong", "emph", "raw", "text",
     "cite", "inlinecite", "supercite", "h", "v", "linebreak", "sym", "lorem", "emoji",
 }
@@ -367,7 +383,7 @@ class TypstParser:
             nonempty = [ln for ln in item_parts if ln.strip()]
             common = min((len(ln) - len(ln.lstrip()) for ln in nonempty), default=0)
             item_text = "\n".join(ln[common:] if ln.strip() else "" for ln in item_parts).strip("\n")
-            item_src = Source(item_text, self.filename, self.diag,
+            item_src = Source(item_text, self.filename, self.diag, root=self.src.root,
                               line_offset=self.src.line_of(item_line) - 1)
             item_blocks = TypstParser(item_src).parse_blocks()
             items.append(ListItem(blocks=item_blocks, line=self.src.line_of(item_line)))
@@ -477,6 +493,16 @@ class TypstParser:
     def value_to_block(self, name: str, val: Value, label: str | None,
                        line_no: int) -> Block | None:
         if isinstance(val, CallVal):
+            if name == "landscape":
+                return Landscape(blocks=val.content.content.blocks if val.content else [], line=line_no)
+            if name == "equation":
+                math = val.named.get("body")
+                if not isinstance(math, MathVal):
+                    self.diag.error("equation 需要 body: $...$", self.filename, line_no)
+                    return None
+                return Equation(math=math.math, label=label or label_value(val.named.get("label")),
+                                tag=string_value(val.named.get("tag")),
+                                numbered=string_value(val.named.get("numbered")) != "false", line=line_no)
             if name in ("subequations", "apprefs"):
                 items = array_items(val.args[0]) if val.args else []
                 if not items or (name == "subequations" and len(items) > 26):
@@ -499,7 +525,7 @@ class TypstParser:
                 return self.call_to_figure(val, label, line_no)
             if name in ("tupian",):
                 return self.call_to_tupian(val, label, line_no)
-            if name in ("biaoge", "three_line_table"):
+            if name in ("biaoge", "three_line_table", "datatable"):
                 return self.call_to_biaoge(val, label, line_no)
             if name == "algorithm":
                 return self.call_to_algorithm(val, label, line_no)
@@ -555,13 +581,22 @@ class TypstParser:
                     self.error("子图需要 image 路径和 caption 分图题", line_no)
                     continue
                 panels.append(Subfigure(path, content_inlines(fields["caption"]),
-                                        label_value(fields.get("label")), dimension_value(fields.get("width"))))
+                                        label_value(fields.get("label")), dimension_value(fields.get("width")),
+                                        int(number_value(fields.get("colspan"), 1)),
+                                        int(number_value(fields.get("rowspan"), 1)),
+                                        dimension_value(fields.get("height")),
+                                        string_value(fields.get("fit")) or "contain",
+                                        string_value(fields.get("align")) or "center"))
             cols = call.named.get("columns", NumberVal(value=2))
+            tracks = []
+            if isinstance(cols, ArrayVal) and cols.items and all(isinstance(x, NumberVal) and x.unit in ("fr","%","cm","mm","pt","em","in") for x in cols.items):
+                tracks = [(x.value, x.unit) for x in cols.items]
+                cols = NumberVal(value=len(tracks))
             if not isinstance(cols, NumberVal) or cols.unit or cols.value < 1 or int(cols.value) != cols.value:
                 self.error("columns 必须为正整数", line_no)
                 cols = NumberVal(value=2)
             return Figure(
-                panels=panels, columns=min(int(cols.value), len(panels)),
+                panels=panels, tracks=tracks, columns=int(cols.value),
                 width=dimension_value(call.named.get("width")),
                 column_gap=dimension_value(call.named.get("column-gutter")) or "12pt",
                 row_gap=dimension_value(call.named.get("row-gutter")) or "10pt",
@@ -661,10 +696,32 @@ class TypstParser:
         if body is None and len(call.args) >= 2:
             caption = content_inlines(call.args[0])
             body = call.args[1]
-        if not isinstance(body, ContentVal):
+        if call.name == "datatable":
+            from .data import load_table
+            sheet = call.named.get("sheet", NumberVal(value=0))
+            try:
+                table = load_table(self.src.root, string_value(call.named.get("file")),
+                                   int(sheet.value) if isinstance(sheet, NumberVal) else string_value(sheet),
+                                   int(number_value(call.named.get("precision"), -1)),
+                                   int(number_value(call.named.get("header-rows"), 1)), line_no)
+            except (OSError, ValueError, IndexError, KeyError, ImportError) as exc:
+                self.diag.error(f"数据表读取失败：{exc}", self.filename, line_no)
+                return OpaqueBlock(text="datatable", reason=str(exc), line=line_no)
+        elif isinstance(body, ContentVal):
+            table = parse_markdown_table(body, self, line_no)
+        else:
             self.error("biaoge 需要 body: [Markdown 表格]", line_no)
             return OpaqueBlock(text="biaoge", reason="missing body", line=line_no)
-        table = parse_markdown_table(body, self, line_no)
+        table.long = string_value(call.named.get("long")) == "true"
+        table.header_rows = int(number_value(call.named.get("header-rows"), table.header_rows))
+        if not 0 <= table.header_rows <= len(table.rows):
+            self.diag.error("表头行数不合法", self.filename, line_no)
+        for rule in array_items(call.named.get("header-lines")):
+            nums = [int(number_value(v, 0)) for v in array_items(rule)]
+            if len(nums) == 3 and 1 <= nums[0] < table.header_rows and 1 <= nums[1] <= nums[2] <= len(table.rows[0]):
+                table.rules.append(tuple(nums))
+            else:
+                self.diag.error("局部横线需要 (表头行, 起列, 末列)", self.filename, line_no)
         self.table_layout(call, table, line_no)
         table.caption = caption
         table.label = label or label_value(call.named.get("label"))
@@ -828,6 +885,9 @@ class TypstParser:
             if ch == '"':
                 i = skip_string(self.text, i, pos)
                 continue
+            if ch in "hH" and (url := bare_url(self.text, i, pos)):
+                i += len(url)
+                continue
             if self.text.startswith("//", i):
                 nl = self.text.find("\n", i, pos)
                 i = pos if nl < 0 else nl + 1
@@ -899,6 +959,11 @@ class TypstParser:
             if ch == "\n":
                 buf.append(" ")
                 i += 1
+                continue
+            if ch in "hH" and (url := bare_url(self.text, i, end)):
+                flush()
+                out.append(Link(url=url, line=self.src.line_of(i)))
+                i += len(url)
                 continue
             if ch == "/" and i + 1 < end:
                 if self.text[i + 1] == "/":
@@ -1024,6 +1089,9 @@ class TypstParser:
             if ch == '"':
                 i = skip_string(self.text, i, end)
                 continue
+            if ch in "hH" and (url := bare_url(self.text, i, end)):
+                i += len(url)
+                continue
             if self.text.startswith("//", i):
                 nl = self.text.find("\n", i)
                 i = end if nl < 0 else nl + 1
@@ -1077,7 +1145,7 @@ class TypstParser:
             close = self.find_matching(open_pos, self.end, "[", "]")
             if close > open_pos:
                 inner = self.text[open_pos + 1:close]
-                sub_src = Source(inner, self.filename, self.diag,
+                sub_src = Source(inner, self.filename, self.diag, root=self.src.root,
                                  line_offset=self.src.line_of(open_pos) - 1)
                 sub = TypstParser(sub_src)
                 content = ContentVal(
@@ -1123,7 +1191,7 @@ class TypstParser:
             if close > self.pos:
                 inner_start = self.pos + 1
                 inner = self.text[inner_start:close]
-                sub_src = Source(inner, self.filename, self.diag,
+                sub_src = Source(inner, self.filename, self.diag, root=self.src.root,
                                  line_offset=self.src.line_of(self.pos) - 1)
                 sub = TypstParser(sub_src)
                 blocks = sub.parse_blocks()
@@ -1135,6 +1203,8 @@ class TypstParser:
                 self.pos = save2
         else:
             self.pos = save2
+        if name == "replaced" and self.text.startswith("[", self.pos):
+            call.named["replacement"], self.pos = self.parse_value(self.pos, self.end)
         return ExprResult(call, self.pos)
 
     def parse_arg_list(self, open_pos: int, end: int) -> tuple[list[Value], dict[str, Value], int]:
@@ -1151,7 +1221,11 @@ class TypstParser:
                 i += 1
                 continue
             # named?
-            key, j = read_ident(self.text, i, end)
+            if self.text[i] == '"':
+                j = skip_string(self.text, i, end)
+                key = self.text[i+1:j-1]
+            else:
+                key, j = read_ident(self.text, i, end)
             if key:
                 j2 = skip_ws(self.text, j, end)
                 if j2 < end and self.text[j2] == ":":
@@ -1184,7 +1258,7 @@ class TypstParser:
                 self.error("内容块没有闭合", i)
                 return IdentVal(name="none", line=line_no), end
             inner = self.text[i + 1:close]
-            sub_src = Source(inner, self.filename, self.diag,
+            sub_src = Source(inner, self.filename, self.diag, root=self.src.root,
                              line_offset=self.src.line_of(i) - 1)
             sub = TypstParser(sub_src)
             blocks = sub.parse_blocks()
@@ -1207,7 +1281,7 @@ class TypstParser:
                 math = math_convert.parse_math(self.text[i + 1:close], self.src, i + 1,
                                                self.diag)
                 return MathVal(math=math, line=line_no), close + 1
-        m = re.match(r"(-?\d+(?:\.\d+)?)\s*(%|[a-zA-Z]+)?", self.text[i:end])
+        m = re.match(r"(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*(%|[a-zA-Z]+)?", self.text[i:end])
         if m:
             unit = m.group(2) or ""
             return NumberVal(value=float(m.group(1)), unit=unit, line=line_no), i + m.end()
@@ -1224,7 +1298,7 @@ class TypstParser:
                     close = self.find_matching(k, end, "[", "]")
                     if close > k:
                         inner = self.text[k + 1:close]
-                        sub_src = Source(inner, self.filename, self.diag,
+                        sub_src = Source(inner, self.filename, self.diag, root=self.src.root,
                                          line_offset=self.src.line_of(k) - 1)
                         sub = TypstParser(sub_src)
                         call.content = ContentVal(
@@ -1240,6 +1314,19 @@ class TypstParser:
     def value_to_inlines(self, val: Value, line_no: int) -> list[Inline]:
         if isinstance(val, CallVal):
             n = val.name
+            if n in ("refs", "symbol", "abbr", "qty", "todo", "added", "deleted", "replaced"):
+                args = [a.name if isinstance(a, LabelVal) else str(a.value) if isinstance(a, NumberVal)
+                        else string_value(a) for a in val.args]
+                if (n in ("symbol", "abbr") and len(args) != 1) or (n == "qty" and len(args) != 2):
+                    self.diag.error(f"#{n} 的参数数量错误", self.filename, line_no)
+                    return []
+                if n == "qty":
+                    args += [str(int(number_value(val.named.get(key), -1))) for key in ("precision", "sig")]
+                old = content_inlines(val.content)
+                new = content_inlines(val.named.get("replacement"))
+                if n == "added":
+                    old, new = [], old
+                return [Writing(kind=n, args=args, old=old, new=new, line=line_no)]
             if n == "footnote":
                 content = val.content.content.blocks if val.content else []
                 if not content and val.args:
@@ -1572,13 +1659,13 @@ def parse_fragment_inlines(parser: TypstParser, fragment: str) -> list[Inline]:
 
 # ------------------------------------------------------- file utilities ----
 
-def extract_main_content(text: str, filename: str, diag: Diagnostics) -> tuple[Source, int, int] | None:
+def extract_main_content(text: str, filename: str, diag: Diagnostics, root=None) -> tuple[Source, int, int] | None:
     """提取章节文件里 `#let main = [ ... ]` 的内容范围。"""
     m = re.search(r"#let\s+main\s*=\s*\[", text)
     if not m:
         return None
     open_pos = m.end() - 1
-    src = Source(text, filename, diag)
+    src = Source(text, filename, diag, root=root)
     p = TypstParser(src)
     close = p.find_matching(open_pos, len(text), "[", "]")
     if close < 0:
@@ -1587,11 +1674,11 @@ def extract_main_content(text: str, filename: str, diag: Diagnostics) -> tuple[S
     return src, open_pos + 1, close
 
 
-def parse_chapter(text: str, filename: str, diag: Diagnostics) -> list[Block]:
-    extracted = extract_main_content(text, filename, diag)
+def parse_chapter(text: str, filename: str, diag: Diagnostics, root=None) -> list[Block]:
+    extracted = extract_main_content(text, filename, diag, root)
     if extracted is None:
         # 直接把文件当正文，跳过模板包装语句
-        src = Source(text, filename, diag)
+        src = Source(text, filename, diag, root=root)
         lines = text.splitlines()
         keep: list[str] = []
         in_block = False
@@ -1611,15 +1698,15 @@ def parse_chapter(text: str, filename: str, diag: Diagnostics) -> list[Block]:
                 keep.append("")
                 continue
             keep.append(ln)
-        src2 = Source("\n".join(keep), filename, diag)
+        src2 = Source("\n".join(keep), filename, diag, root=root)
         return TypstParser(src2).parse_blocks()
     src, start, end = extracted
     return TypstParser(src, start, end).parse_blocks()
 
 
-def parse_let_file(text: str, filename: str, diag: Diagnostics) -> dict[str, Value]:
+def parse_let_file(text: str, filename: str, diag: Diagnostics, root=None) -> dict[str, Value]:
     """解析 metadata.typ 顶层的 #let 定义。"""
-    src = Source(text, filename, diag)
+    src = Source(text, filename, diag, root=root)
     parser = TypstParser(src)
     values: dict[str, Value] = {}
     pos = 0
@@ -1636,8 +1723,8 @@ def parse_let_file(text: str, filename: str, diag: Diagnostics) -> dict[str, Val
     return values
 
 
-def parse_metadata(text: str, filename: str, diag: Diagnostics) -> tuple[dict, dict[str, ContentValue]]:
-    values = parse_let_file(text, filename, diag)
+def parse_metadata(text: str, filename: str, diag: Diagnostics, root=None) -> tuple[dict, dict[str, ContentValue]]:
+    values = parse_let_file(text, filename, diag, root)
     settings: dict = {}
     sv = values.get("settings")
     if isinstance(sv, ArrayVal):

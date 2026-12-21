@@ -1,15 +1,23 @@
+# 本机草稿、编辑器和 Python 缓存
 prompt.md
+.venv/
+.pytest_cache/
+__pycache__/
+*.py[cod]
+.DS_Store
+Thumbs.db
+~$*
 
+# 本地指南、论文与检查报告
 *.pdf
-# 模板快照里的字体/logo PDF 需要入库
-!tools/template/**/*.pdf
-
+/output/
 conversion-report.md
 format-report.md
-__pycache__/
-*.pyc
 
-# 生成的 LaTeX 项目；只保留用户可维护的 thusetup.tex
-tools/latex-thesis/*
-!tools/latex-thesis/thusetup.tex
+# ThuThesis 依赖的两个标志文件必须随模板提供
+!tools/template/**/thu-fig-logo.pdf
+!tools/template/**/thu-text-logo.pdf
 
+# 转换结果中仅跟踪用户维护的宏包和命令
+/tools/latex-thesis/*
+!/tools/latex-thesis/thusetup.tex

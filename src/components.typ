@@ -1,17 +1,16 @@
-#import "numbering.typ": chinesenumbering, equation-suffix, equationcounter, appendixcounter, chaptercounter
+#import "numbering.typ": *
 #import "styles/fonts.typ": *
 
 // tablem包: 允许使用类markdown语法绘制表格
-#import "@preview/tablem:0.2.0": tablem
+#import "@preview/tablem:0.2.0" as tm
 
-#let _render-table(caption, body, note, tracks, alignment, target, gap, padding) = {
+#let _render-table(caption, body, note, tracks, alignment, target, gap, padding, headers, rules) = {
   let explicit-width = target != auto
   if gap == auto {
     gap = if tracks == auto and not explicit-width { 1.5em } else { 0pt }
   }
 
-  let render = tablem.with(
-    render: (caption, columns: auto, headline, ..cells) => {
+  let render(caption, columns: auto, headline, ..cells) = {
       let widths = if tracks == auto {
         if explicit-width { (1fr,) * columns } else { (auto,) * columns }
       } else { tracks }
@@ -31,23 +30,54 @@
         let fixed = sizes.filter(w => type(w) == length).sum(default: 0pt).to-absolute()
         assert(fixed <= available + 0.01pt, message: "固定列宽与列间距之和超过表格宽度")
         [
-          #set par(leading: 0.2em, spacing: 0pt, first-line-indent: 0pt)
+          // 17 号表格样张中 11 pt 字的单倍行框为 15.6 pt，单元格上下另留 3 pt。
+          #set text(top-edge: 11.1pt, bottom-edge: -4.5pt)
+          #set par(leading: 0pt, spacing: 0pt, first-line-indent: 0pt)
           #let firstHeader = state("fh", true)//标记是否是第一个表头的状态
           // 表格本体。tail 为追加在底线之后的内容（仅带表注时使用）。
           // at/first 只在量取表格宽度时由外层传入：被 measure 的表格是以匿名位置排版的，
           // 在那种位置上查不到本文的图表编号与 state，必须改用外层捕获的真实位置。
+          // 表头分组线按 booktabs 的 cmidrule(lr) 在两端各收进 6 pt。
+          // 在实际单元格内绘制，跨列宽度由表格引擎决定，续表沿用同一条规则。
+          #for (row, first, last) in rules {
+            assert(1 <= row and row < headers and 1 <= first and first <= last and last <= columns)
+          }
+          #show table.cell: cell => {
+            let row = cell.y + cell.rowspan - 1
+            let left-col = cell.x + 1
+            let right-col = cell.x + cell.colspan
+            for (after, first, last) in rules {
+              if row == after and first <= left-col and right-col <= last {
+                let trim-left = if left-col == first { 6pt } else { -gap / 2 }
+                let trim-right = if right-col == last { 6pt } else { -gap / 2 }
+                place(bottom + left, dx: trim-left,
+                  line(length: 100% - trim-left - trim-right, stroke: 0.36pt))
+              }
+            }
+            cell
+          }
+          #let partial(row) = if rules.any(r => r.first() == row) { 0.18pt } else { 0pt }
+          #let pad = if type(padding) == dictionary { padding } else { (x: padding, y: padding) }
+          #let inset-at(x, y) = {
+            // Typst 的横线以行边界为中心，给相邻文字各补半个线宽。
+            let before = if y == 1 { 0.75pt } else if y == headers + 1 { 0.5pt } else { partial(y - 1) }
+            let after = if y == headers { 0.5pt } else { partial(y) }
+            let vertical = pad.at("y", default: 0pt)
+            pad + (top: vertical + before, bottom: vertical + after)
+          }
           #let make-table(at: none, first: none, ..tail) = table(
             columns: sizes,
             column-gutter: gap,
-            inset: padding,
+            inset: inset-at,
             stroke: none,
             align: (x, y) => aligns.at(x) + horizon,
             table.hline(y: 1, stroke: 1.5pt),
-            table.hline(y: 2, stroke: 1pt),
+            table.hline(y: headers + 1, stroke: 1pt),
             table.header(
               // 自动“续表”的实现方式
               table.cell(colspan: columns, inset: 0pt, align: center + horizon, [
-                #set text(11pt)
+                #set text(11pt, top-edge: 0.8em, bottom-edge: -0.2em)
+                #set par(leading: 2.2pt)
                 #v(12pt) // 表题段前 12pt
                 #context {
                   let is-first = if first == none { firstHeader.get() } else { first }
@@ -66,9 +96,7 @@
                     counter(figure.where(kind: table)).at(loc).first(),
                     location: loc, kind: "table",
                   ) //手动生成表的编号
-                }
-                #h(1em)
-                #caption //表题本体
+                }#h(1em)#caption //表题本体
                 #v(6pt) // 表题段后 6pt
               ]),
               ..headline.children, //表头
@@ -132,9 +160,27 @@
           #firstHeader.update(true)
         ]
       }))
-    },
-  )
-  render(caption, body)
+  }
+  if type(body) != array and headers == 1 {
+    return tm.tablem(caption, body, render: render)
+  }
+  let rows = body
+  if type(body) != array {
+    // tablem 0.2.0 默认把首行单独合并。多级表头需要先将表头行分在同一组。
+    let tokens = tm._tablem-compose(tm._tablem-tokenize(body))
+    let count = tokens.position(t => t == [ ])
+    rows = tm._to-2d-array(tokens.filter(t => t != [ ]), count)
+    let separator = rows.position(row => row.all(cell =>
+      cell.has("text") and cell.text.contains(regex("^:?[-–—]+:?$"))))
+    let _ = rows.remove(if separator == none { 1 } else { separator })
+  }
+  assert(headers >= 1 and headers <= rows.len(), message: "请检查表头行数")
+  let n = rows.first().len()
+  assert(n > 0 and rows.all(r => r.len() == n), message: "表格行的列数必须一致")
+  let merged(rs) = if rs.len() == 0 { () } else { tm._process-merged-cells(rs) }
+  render(caption, columns: n, table.header(..merged(rows.slice(0, headers))),
+    ..merged(rows.slice(headers)))
+
 }
 
 // 可以自动显示续表题的三线表（见《写作指南》2.3.19（图、表和表达式），页12-13）
@@ -145,10 +191,11 @@
 //   内容 [..]              → 整体说明，自动加“注：”前缀，正文与续行缩进 2.5em。
 #let three_line_table(
   caption, body, note: none, settings: none,
+  header-rows: 1, header-lines: (), long: false,
   columns: auto, align: center, width: auto, column-gutter: auto, inset: (x: 1em, y: 3pt),
 ) = {
   // tablem 的 columns 是解析出的实际列数，跨列标题和页尾必须使用这个整数。
-  _render-table(caption, body, note, columns, align, width, column-gutter, inset)
+  _render-table(caption, body, note, columns, align, width, column-gutter, inset, header-rows, header-lines)
 }
 
 // biaoge: 可以生成带有标签和表题的三线表（见《写作指南》2.3.19（图、表和表达式），页12-13）
@@ -158,6 +205,7 @@
 #let _center-table = align.with(center)
 #let biaoge(
   caption: [未命名表格], body: [], note: none, label: none, settings: none,
+  header-rows: 1, header-lines: (), long: false,
   columns: auto, align: center, width: auto, column-gutter: auto, inset: (x: 1em, y: 3pt),
 ) = {
   _center-table[
@@ -170,82 +218,101 @@
       three_line_table(
         caption, body, note: note, settings: settings, columns: columns, align: align,
         width: width, column-gutter: column-gutter, inset: inset,
+        header-rows: header-rows, header-lines: header-lines, long: long,
       ),
     ) #label
   ]
 }
 
-#let _algorithm_steps(steps, depth) = {
-  set par(first-line-indent: 0pt, spacing: 2pt)
+#import "@preview/algorithmic:1.0.7" as algo
+
+// 保持原有 steps 数据接口，行号和控制流缩进由 algorithmic 排版。
+#let _algorithm_steps(steps) = {
+  let lines = ()
   for step in steps {
     if type(step) == content {
-      block(inset: (left: 1.6em * depth), step)
-    } else if type(step) == dictionary {
-      let pad = 1.6em * depth
-      if "while" in step {
-        block(inset: (left: pad), [*while* #step.while])
-        _algorithm_steps(if "do" in step { step.do } else { () }, depth + 1)
-        block(inset: (left: pad), [*end while*])
-      } else if "if" in step {
-        block(inset: (left: pad), [*if* #step.if])
-        _algorithm_steps(if "then" in step { step.then } else { () }, depth + 1)
-        if "else" in step {
-          block(inset: (left: pad), [*else*])
-          _algorithm_steps(step.else, depth + 1)
-        }
-        block(inset: (left: pad), [*end if*])
-      } else if "for" in step {
-        block(inset: (left: pad), [*for* #step.for])
-        _algorithm_steps(if "do" in step { step.do } else { () }, depth + 1)
-        block(inset: (left: pad), [*end for*])
-      } else if "return" in step {
-        block(inset: (left: pad), [*return* #step.return])
-      } else if "comment" in step {
-        block(inset: (left: pad), text(fill: luma(100))[#step.comment])
+      lines += algo.Line(step)
+    } else if "while" in step {
+      lines += algo.While(step.while, .._algorithm_steps(step.at("do", default: ())), kw3: "end while")
+    } else if "for" in step {
+      lines += algo.For(step.for, .._algorithm_steps(step.at("do", default: ())), kw3: "end for")
+    } else if "if" in step {
+      let yes = _algorithm_steps(step.at("then", default: ()))
+      if "else" in step {
+        lines += algo.If(step.if, ..yes, kw3: "")
+        lines += algo.Else(.._algorithm_steps(step.else), kw3: "end if")
+      } else {
+        lines += algo.If(step.if, ..yes, kw3: "end if")
       }
+    } else if "return" in step {
+      lines += algo.Return(step.return)
+    } else if "comment" in step {
+      lines += algo.Comment(step.comment)
     }
   }
+  lines
+}
+
+#let _statement(kind, target, body) = {
+  show figure.where(kind: kind): set block(breakable: true)
+  [#figure(kind: kind, supplement: kind, outlined: false, body)#target]
 }
 
 #let algorithm(caption: none, label: none, input: none, output: none, steps: ()) = {
   set align(left)
-  block(
-    width: 100%,
-    stroke: 0.5pt + luma(150),
-    inset: 10pt,
-    radius: 3pt,
-    breakable: true,
-    [
-      #if caption != none [
-        #set align(center)
-        #strong[算法：#caption]
-        #v(6pt)
-      ]
-      #if input != none [#strong[输入：] #input \ ]
-      #if output != none [#strong[输出：] #output \ ]
-      #v(4pt)
-      #_algorithm_steps(steps, 0)
-    ],
+  set text(12pt)
+  set par(first-line-indent: 0pt, spacing: 8pt, leading: 8pt, justify: false)
+  show: algo.style-algorithm.with(
+    caption-style: body => body,
+    hlines: (grid.hline(stroke: 0.8pt), grid.hline(stroke: 0.4pt), grid.hline(stroke: 0.4pt)),
   )
+  let key = strong
+  show figure.caption: it => context {
+    let num = object-number(here(), "figure", counter(figure.where(kind: "algorithm")).get().first())
+    key([算法 #num]) + h(0.5em) + it.body
+  }
+  [#figure(
+    kind: "algorithm", supplement: [算法], outlined: false,
+    numbering: n => context object-number(here(), "figure", n),
+    caption: if caption == none { [] } else { caption },
+    block(width: 100%, {
+      set par(spacing: 0pt)
+      if input != none { block(inset: (y: 4pt))[#key[输入：]#input] }
+      if output != none { block(inset: (y: 4pt))[#key[输出：]#output] }
+      if steps.len() > 0 {
+        algo.algorithm(
+          inset: (x: 0pt, y: 4pt), indent: 0.75em,
+          line-numbers-format: n => align(right)[#n: #h(0.4em)],
+          .._algorithm_steps(steps),
+        )
+      }
+    }),
+  )#label]
 }
 
-#let _theorem_block(kind, title, body) = block(
-  above: 12pt,
-  below: 6pt,
-  [ #strong(kind)#if title != none [#strong[（#title）]]　#body ],
-)
+#let statement-font = state("thu-statement-font", Win字体.黑体)
+#let _theorem_block(kind, title, body, target) = _statement(kind, target, [
+  #set align(left)
+  #set par(first-line-indent: 0pt)
+  #block(above: 6pt, below: 0pt)[
+    #context text(font: statement-font.get())[#kind #object-number(here(), "figure", counter(figure.where(kind: kind)).get().first())#if title != none [ (#title)]：]#body
+  ]
+])
 
-#let theorem(title: none, label: none, body) = _theorem_block("定理", title, body)
-#let lemma(title: none, label: none, body) = _theorem_block("引理", title, body)
-#let definition(title: none, label: none, body) = _theorem_block("定义", title, body)
-#let corollary(title: none, label: none, body) = _theorem_block("推论", title, body)
-#let remark(title: none, label: none, body) = _theorem_block("注", title, body)
-#let proposition(title: none, label: none, body) = _theorem_block("命题", title, body)
-#let assumption(title: none, label: none, body) = _theorem_block("假设", title, body)
-#let example(title: none, label: none, body) = _theorem_block("例", title, body)
-#let conjecture(title: none, label: none, body) = _theorem_block("猜想", title, body)
-#let axiom(title: none, label: none, body) = _theorem_block("公理", title, body)
-#let proof(body) = block(above: 6pt, below: 6pt, [ #strong[证明.]　#body #h(1fr) $square$ ])
+#let theorem(title: none, label: none, body) = _theorem_block("定理", title, body, label)
+#let lemma(title: none, label: none, body) = _theorem_block("引理", title, body, label)
+#let definition(title: none, label: none, body) = _theorem_block("定义", title, body, label)
+#let corollary(title: none, label: none, body) = _theorem_block("推论", title, body, label)
+#let remark(title: none, label: none, body) = _theorem_block("注", title, body, label)
+#let proposition(title: none, label: none, body) = _theorem_block("命题", title, body, label)
+#let assumption(title: none, label: none, body) = _theorem_block("假设", title, body, label)
+#let example(title: none, label: none, body) = _theorem_block("例", title, body, label)
+#let conjecture(title: none, label: none, body) = _theorem_block("猜想", title, body, label)
+#let axiom(title: none, label: none, body) = _theorem_block("公理", title, body, label)
+#let proof(body) = block(above: 8pt, below: 8pt, [
+  #set par(first-line-indent: 0pt)
+  #context text(font: statement-font.get())[证明] #body#h(1fr)#box(width: 0.55em, height: 0.55em, fill: black)
+])
 
 // 使用同一个主编号，每行独立定位；组后下一条公式正常递增。
 #let subequations(rows) = {

@@ -1,3 +1,4 @@
+#let template-version = read("src/VERSION").trim()
 #import "src/pages/committee.typ": committee, authorization
 // thu-thesis.typ - 清华大学学位论文 Typst 模板核心库
 // --------------------------------------------------
@@ -5,8 +6,6 @@
 // 使用 Typst 0.15.1 验证
 // --------------------------------------------------
 
-#import "@preview/cuti:0.3.0": show-cn-fakebold
-#show: show-cn-fakebold
 
 #import "src/styles/fonts.typ": *
 #import "src/components.typ": *
@@ -15,6 +14,7 @@
 
 // #let lengthceil(len, unit: 字号.小四) = calc.ceil(len / unit) * unit
 #import "src/numbering.typ": *
+#import "src/writing.typ": writing-options, auto-notation, edit-summary, decimal-text, audit-data
 
 #let chineseunderline(s, width: 300pt, bold: false) = context {
   let chars = s.clusters()
@@ -224,6 +224,7 @@
 #import "src/pages/abstract.typ": abstracts
 
 #let chapter_conf(
+  写作模式: "定稿", 缩略语展开: "全文",
   图编号分隔符: ".",
   表编号分隔符: ".",
   公式编号分隔符: ".",
@@ -262,6 +263,8 @@
   assert(引用样式 in ("上标", "行内"))
   assert((图编号分隔符, 表编号分隔符, 公式编号分隔符).all(v => v in (".", "-")))
   separators.update((figure: 图编号分隔符, table: 表编号分隔符, equation: 公式编号分隔符))
+  writing-options(写作模式, 缩略语展开)
+  statement-font.update(字体.黑体)
   show: numbered-document.with(字体)
   show: math-style.with(数学风格, 引用样式, 参考文献格式)
 
@@ -306,6 +309,7 @@
 }
 
 #let conf(
+  写作模式: "定稿", 缩略语展开: "全文",
   // --- 字体设置 (Fonts) ---
   字体: Win字体,
   // --- 论文基本信息 (Basic Info) ---
@@ -367,7 +371,9 @@
   others: none, // 包含摘要、致谢等前言后记内容
   doc: none, // 论文正文内容
 ) = {
+  输出模式 = sys.inputs.at("output", default: 输出模式)
   assert(输出模式 in ("自动", "电子", "打印"))
+  assert(not 盲审版本 or sys.inputs.at("mode", default: 写作模式) == "定稿", message: "盲审版请切换为定稿")
   if 输出模式 != "自动" { 双面打印 = 输出模式 == "打印" }
   assert(副导师 == none or 联合导师 == none, message: "副导师和联合导师只能填写一位")
   assert(密级 == "" or 保密年限 > 0, message: "请填写保密年限")
@@ -379,15 +385,23 @@
       // 选择合适的物理奇偶页作为“正文奇数页”。
       let same = mainpageparity.get()
       let target = if same { "odd" } else { "even" }
-      skippedstate.update(true)
+      [#metadata("before")<thu-recto-start>]
       pagebreak(to: target, weak: true)
-      skippedstate.update(false)
+      [#metadata("after")<thu-recto-end>]
     }
   }
 
-  let blank-before-body() = {
+  let blank-page() = {
     let p = here().page()
-    双面打印 and query(<front-end>).first().location().page() < p and p < query(<body-start>).first().location().page()
+    if 双面打印 and query(<front-end>).first().location().page() < p and p < query(<body-start>).first().location().page() {
+      return true
+    }
+    if not 右页起章 { return false }
+    let markers = selector(<thu-recto-start>).or(<thu-recto-end>)
+    let prior = query(markers.before(here())).at(-1, default: none)
+    let next = query(markers.after(here())).at(0, default: none)
+    (prior != none and next != none and prior.value == "before" and next.value == "after"
+      and prior.location().page() < p and p < next.location().page())
   }
   set page(
     "a4",
@@ -397,7 +411,7 @@
       let nextFooterLoc = query(selector(<__footer__>).after(here())).first().location()
       let chaptersBefore = query(selector(heading.where(level: 1)).before(nextFooterLoc))
       let currentChapNumber = chaptercounter.at(nextFooterLoc).first()
-      if chaptersBefore != () and not blank-before-body() {
+      if chaptersBefore != () and not blank-page() {
         move(dy: -0.35cm, [
           #set align(center)
           #set par(spacing: 0pt, first-line-indent: 0pt)
@@ -416,7 +430,7 @@
     footer: context [
       #set align(center)
       #set text(字号.五号, font: 字体.宋体)
-      #if query(selector(heading).before(here())) != () and not blank-before-body() [
+      #if query(selector(heading).before(here())) != () and not blank-page() [
         #move(dy: 0cm, [
           #move(dy: -11.3pt, context counter(page).display())
         ])
@@ -431,6 +445,8 @@
   assert(引用样式 in ("上标", "行内"))
   assert((图编号分隔符, 表编号分隔符, 公式编号分隔符).all(v => v in (".", "-")))
   separators.update((figure: 图编号分隔符, table: 表编号分隔符, equation: 公式编号分隔符))
+  writing-options(写作模式, 缩略语展开)
+  statement-font.update(字体.黑体)
   show: numbered-document.with(字体)
   show: math-style.with(数学风格, 引用样式, 参考文献格式)
   set list(indent: 2em)
@@ -496,10 +512,11 @@
   abstracts(字体, others, 关键词, 关键词_英)
   set par(first-line-indent: 0pt)
   contents-pages(字体, 目录深度, 插图清单, 附表清单, 合并图表清单, 代码清单, 公式清单, 附录图表入清单)
-  if 符号表 and others.符号和缩略语 != [] {
+  if 符号表 {
     heading(numbering: none, outlined: true, "符号和缩略语说明")
     show terms.item: it => grid(columns: (8em, 1fr), it.term, it.description)
     others.符号和缩略语
+    auto-notation()
   }
 
   [#metadata("front-end") <front-end>]
@@ -539,6 +556,8 @@
   if not 盲审版本 {
     closing-pages(字体, others, confidential: 密级 != "")
   }
+  edit-summary()
+  if "audit" in sys.inputs { audit-data() }
 }
 
 #let tupian(
@@ -549,10 +568,12 @@
   let size = if width != auto { width } else if grouped { 100% } else { 70% }
   let visual = if grouped {
     assert(body.len() in range(1, 27), message: "每组需要 1 至 26 幅子图")
-    assert(type(columns) == int and columns > 0, message: "columns 必须为正整数")
-    let n = calc.min(columns, body.len())
+    let tracks = if type(columns) == array { columns } else {
+      assert(type(columns) == int and columns > 0)
+      (1fr,) * columns
+    }
     block(width: size, grid(
-      columns: (1fr,) * n,
+      columns: tracks,
       column-gutter: column-gutter,
       row-gutter: row-gutter,
       align: center + bottom,
@@ -560,19 +581,21 @@
         let letter = numbering("(a)", i + 1)
         let target = panel.at("label", default: none)
         let panel-width = panel.at("width", default: 100%)
-        [
+        let position = panel.at("align", default: center)
+        grid.cell(colspan: panel.at("colspan", default: 1), rowspan: panel.at("rowspan", default: 1),
+          align: position + horizon, [
           #figure(
             kind: "subfigure", supplement: [图], outlined: false,
             numbering: _ => letter,
             [
-              #set align(center)
+              #set align(position)
               #set par(first-line-indent: 0pt, spacing: 0pt, leading: 2pt)
-              #image(panel.image, width: panel-width)
+              #image(panel.image, width: panel-width, height: panel.at("height", default: auto), fit: panel.at("fit", default: "contain"))
               #v(4pt)
               #text(11pt)[#letter #panel.caption]
             ],
           )#target
-        ]
+        ])
       }),
     ))
   } else {
@@ -590,4 +613,25 @@
       }
     ]
   ]
+}
+
+#let landscape(body) = {
+  set page(flipped: true, margin: 3cm)
+  body
+}
+
+#let datatable(file: none, sheet: 0, precision: none, header-rows: 1, ..options) = {
+  let rows = if lower(file).ends-with(".xlsx") {
+    import "@preview/spreet:0.2.0"
+    let book = spreet.decode(read(file, encoding: none))
+    if type(sheet) == int { book.values().at(sheet) } else { book.at(sheet) }
+  } else { csv(file) }
+  let formatted = rows.enumerate().map(((i, row)) => row.map(v => {
+    let cell = str(v)
+    if i >= header-rows and precision != none and cell.contains(regex("^[+-]?[0-9]+(\\.[0-9]+)?([eE][+-]?[0-9]+)?$")) {
+      cell = decimal-text(cell, precision)
+    }
+    if cell == "" or cell in ("<", "^") { box[#cell] } else { text(cell) }
+  }))
+  biaoge(body: formatted, header-rows: header-rows, ..options)
 }

@@ -40,7 +40,8 @@
       gap: 1em,
     ))
   }
-  outline(title: [目　录], depth: depth, indent: 1em)
+  heading(numbering: none, outlined: true, [目　录])
+  outline(title: none, depth: depth, indent: 1em)
   if combined and figures and tables {
     listing(title: "插图和附表清单", 字体: 字体)
     listing(title: none, kind: table, 字体: 字体)

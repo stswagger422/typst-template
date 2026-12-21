@@ -184,7 +184,9 @@ def emit_thusetup(settings: dict, profile: Profile, emitter: LatexEmitter,
             "已沿用模板的 thuthesis-numeric")
 
     lines = [
-        HEADER, r"\input{thusetup}", r"\usepackage{tabularx}", r"\newlength{\thuTrackWidth}",
+        HEADER, r"\input{thusetup}", r"\usepackage{tabularx,xltabular,pdflscape,siunitx,xcolor,adjustbox}",
+        r"\usepackage[normalem]{ulem}", r"\counterwithin{algorithm}{chapter}", r"\newlength{\thuTrackWidth}",
+        r"\newlength{\thuAvailable}\newlength{\thuBottom}\newlength{\thuCropW}\newlength{\thuCropH}",
         r"\graphicspath{{figures/generated/}{figures/}}", "", r"\thusetup{",
     ]
     for i, (k, v) in enumerate(fields):
@@ -194,6 +196,32 @@ def emit_thusetup(settings: dict, profile: Profile, emitter: LatexEmitter,
         else:
             lines.append(f"  {k} = {{{v}}}{comma}")
     lines.append("}")
+    if not math_font:
+        lines.append(r"\IfFontExistsTF{Cambria Math}{\setmathfont{Cambria Math}}"
+                     r"{\PackageWarning{typ2thu}{Cambria Math unavailable; check math font}}")
+    lines.extend([
+        r"\IfFontExistsTF{Consolas}{\setmonofont[Scale=0.8]{Consolas}}{}",
+        r"\IfFontExistsTF{SimSun}{\setCJKfamilyfont{thuCode}{SimSun}\renewcommand{\CJKttdefault}{thuCode}}{}",
+        r"\urlstyle{same}",
+        r"\AtBeginDocument{\widowpenalty=10000\clubpenalty=10000}",
+        r"\renewcommand{\algorithmicrequire}{\textbf{输入：}}",
+        r"\renewcommand{\algorithmicensure}{\textbf{输出：}}",
+        r"\makeatletter",
+        # Align float-only pages at the top of the text area.
+        r"\setlength{\@fptop}{0pt}\setlength{\@fpbot}{0pt plus 1fil}",
+        r"\renewcommand{\ALC@linenosize}{\normalsize}",
+        r"\let\thuOrigRuled\fs@ruled\newcommand{\thuAlgoRuled}{\thuOrigRuled%",
+        r"  \def\@fs@pre{\hrule height.8bp\kern4.4bp}%",
+        r"  \def\@fs@mid{\kern5.6bp\hrule height.4bp\kern6bp}%",
+        r"  \def\@fs@post{\kern7bp\hrule height.4bp}}",
+        r"\AtBeginEnvironment{algorithm}{\let\fs@ruled\thuAlgoRuled}",
+        r"\newcommand{\thuTableStyle}[1]{%",
+        r"  \def\thu@table@font{\fontsize{11bp}{15.6bp}\selectfont%",
+        r"    \renewcommand{\arraystretch}{1}%",
+        r"    \setbox\strutbox=\hbox{\vrule width0pt height\dimexpr11.1bp+#1\relax depth\dimexpr4.5bp+#1\relax}}%",
+        r"  \thu@table@font\aboverulesep=0pt\belowrulesep=0pt}",
+        r"\makeatother",
+    ])
     return "\n".join(lines) + "\n"
 
 
@@ -333,6 +361,9 @@ def emit_resume(other: dict, emitter: LatexEmitter, ctx: EmitContext) -> str | N
         block = blocks[i]
         if isinstance(block, M.Heading):
             body = emitter.emit_inlines(block.content, ctx)
+            # ThuThesis adds its own colon after the achievement category.
+            if block.level > 2:
+                body = body.rstrip().rstrip(":：")
             cmd = "\\section*" if block.level <= 2 else "\\subsection*"
             lines.append(f"{cmd}{{{body}}}")
             lines.append("")
@@ -413,6 +444,7 @@ def emit_main(settings: dict, profile: Profile, chapter_outputs: list[str],
         # ThuThesis 7.7.1 uses 3.4 cm on the English title page (guide §2.3.2: 3.6 cm).
         r"\makeatletter",
         r"\patchcmd{\thu@titlepage@en}{3.4cm}{3.6cm}{}{\PackageWarning{typ2thu}{Check English cover margins}}",
+        r"\newcommand{\thuEditMark}[1]{\begingroup\phantomsection\edef\@currentlabel{\thechapter}\label{#1}\endgroup}",
         # The dedicated 202605 authorization sheet supersedes the full example.
         r"\patchcmd{\thu@copyright@page@graduate}{其中包括：}{其中包括但不限于：}{}{\PackageWarning{typ2thu}{Check authorization wording}}",
         r"\makeatother",
@@ -470,7 +502,7 @@ def emit_main(settings: dict, profile: Profile, chapter_outputs: list[str],
         lines.append(f"\\input{{{data_dir}/acknowledgements}}")
     if not is_blind(settings) and profile.latex.get("statement", True):
         lines.append("\\statement")
-    for name in ("resume", "comments", "resolution"):
+    for name in ("resume", "comments", "resolution", "edits"):
         if name in available:
             lines.append(f"\\input{{{data_dir}/{name}}}")
     lines.extend(["", "\\end{document}"])

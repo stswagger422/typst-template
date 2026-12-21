@@ -10,6 +10,10 @@
   图表编号等全部由 thuthesis 7.7.1 决定；Typst 模板的 `#set`/`#show` 不转换。
 - 生成物只使用 thuthesis 已定义的命令/环境；模板没有的会写进报告，由你处理。
 
+## 写作和提交检查
+
+在根目录运行 `rtk proxy python tools/thesis.py --chapters all`，可得到完整 Typst PDF、分章 PDF 和检查报告。待办和修订请使用 `--mode 修订`；提交前用 `--submit` 生成定稿并检查未完成事项。完整参数见 [使用手册](../MANUAL.md#109-章节导出统计与提交检查)。
+
 ## 快速开始
 
 在项目根目录运行：

@@ -33,7 +33,7 @@
 
   上下标使用`#super[]`和`#sub[]`实现，例如：#super[上标] #sub[下标]
 
-  特殊符号使用`#sym.xxx`输入，详见https://typst.app/docs/reference/symbols/sym/
+  特殊符号使用`#sym.alpha`输入，详见https://typst.app/docs/reference/symbols/sym/
 
 
   == 图片

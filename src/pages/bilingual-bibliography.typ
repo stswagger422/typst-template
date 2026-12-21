@@ -59,6 +59,19 @@
 
   if style == "gb-7714-2015-numeric" {
     sources = normalize-bib-fields(sources)
+    // 从 BibTeX 的 “Family, Given” 记录恢复姓名的原始拼写。
+    // 只处理作者区；同一姓氏存在不同拼写时保留 CSL 结果。
+    let families = (:)
+    for item in str(sources).matches(regex("(?i)\\bauthor\\s*=\\s*[{\"]([^{}\"]+)[}\"]")) {
+      for author in item.captures.first().split(regex("(?i)\\s+and\\s+")) {
+        let pair = author.split(",")
+        if pair.len() < 2 { continue }
+        let name = pair.first().trim()
+        if not name.contains(regex("^[\\p{Latin}][\\p{Latin}’' -]+$")) { continue }
+        let key = upper(name)
+        families.insert(key, if families.at(key, default: name) == name { name } else { key })
+      }
+    }
     mapping = (
       (
         //"等": "et al",
@@ -100,6 +113,15 @@
         // 若不是中文文献，进行替换
         // 第xxx卷、第xxx册的情况：变为 Vol. XXX 或 Bk. XXX。
         let reptext = ittext
+        let stop = ittext.position(". ")
+        if stop != none {
+          let authors = ittext.slice(0, stop)
+          authors = authors.replace(regex("(^|, )([\\p{Latin}’' -]+) ([A-Z]+)"), item => {
+            let (prefix, family, initials) = item.captures
+            prefix + families.at(family, default: family) + " " + initials
+          })
+          reptext = authors + ittext.slice(stop)
+        }
         reptext = reptext.replace(regex("(第\s?)?\d+\s?[卷册]"), itt => {
           if itt.text.contains("卷") {
             "Vol. "

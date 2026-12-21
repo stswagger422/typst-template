@@ -7,9 +7,10 @@ from __future__ import annotations
 
 import hashlib
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields, replace
 
 from . import model as M
+from . import extensions as ext
 from .errors import Diagnostics
 from .math_convert import to_latex as math_to_latex
 from .typst_parser import content_inlines
@@ -111,6 +112,8 @@ class LabelRegistry:
                 kind = "chapter" if block.level == 1 else "section"
                 self.register(block.label, kind, chapter_key, level=block.level,
                               appendix=appendix)
+            elif isinstance(block, M.Landscape):
+                self.collect(block.blocks, chapter_key, appendix)
             elif isinstance(block, M.Figure):
                 self.register(block.label, "figure", chapter_key)
                 for panel in block.panels:
@@ -150,20 +153,48 @@ class LatexEmitter:
         self.registry = registry
         self.diag = diagnostics
         self.bib_keys = bib_keys or set()
+        self.mode = "定稿"
+        self.edits = []
+        self.positions = {}
+        self.terms = {}
+        self.seen = set()
+        self.used_terms = set()
+        self.per_chapter = False
         self.list_equations = False
         self.inline_citations = False
 
     # ------------------------------------------------------------ blocks ----
     def emit_blocks(self, blocks: list[M.Block], ctx: EmitContext) -> str:
         parts: list[str] = []
+        previous_display = False
+        previous_heading = None
         for block in blocks:
             text = self.emit_block(block, ctx)
             if text:
-                parts.append(text.rstrip())
+                # ctex suppresses the next heading's before-skip when no paragraph
+                # intervenes. Restore the larger of the adjacent paragraph skips.
+                if previous_heading is not None and isinstance(block, M.Heading) and block.level > 1:
+                    before = 24 if block.level == 2 else 12
+                    after = 18 if previous_heading == 1 else 6
+                    if before > after:
+                        text = rf"\vspace{{{before-after}bp}}" + "\n" + text
+                previous_heading = block.level if isinstance(block, M.Heading) else None
+                # A blank paragraph before a display adds an empty baseline.
+                display = isinstance(block, (M.Equation, M.SubEquations))
+                if parts and display:
+                    if previous_display:
+                        # Use a 12 bp single-spaced line box between displays.
+                        text = "\\begingroup\\baselineskip=14.4bp\\relax\n" + text.rstrip() + "\n\\endgroup"
+                    parts[-1] += "\n" + text.rstrip()
+                else:
+                    parts.append(text.rstrip())
+                previous_display = display
         return "\n\n".join(parts) + ("\n" if parts else "")
 
     def emit_block(self, block: M.Block, ctx: EmitContext) -> str:
         if isinstance(block, M.Heading):
+            if block.level == 1 and self.per_chapter:
+                self.seen.clear()
             return self.emit_heading(block, ctx)
         if isinstance(block, M.Paragraph):
             content = self.emit_inlines(block.content, ctx)
@@ -174,6 +205,8 @@ class LatexEmitter:
             return self.emit_list(block, ctx, "enumerate")
         if isinstance(block, M.TermList):
             return self.emit_term_list(block, ctx)
+        if isinstance(block, M.Landscape):
+            return "\\begin{landscape}\n" + self.emit_blocks(block.blocks, ctx) + "\\end{landscape}"
         if isinstance(block, M.SubEquations):
             return (r"\begin{subequations}" + "\n" + self.emit_blocks(block.rows, ctx)
                     + r"\end{subequations}")
@@ -241,10 +274,27 @@ class LatexEmitter:
         lines.append("\\end{description}")
         return "\n".join(lines)
 
+    def render_math(self, expr):
+        def resolve(node):
+            if isinstance(node, list):
+                return [resolve(n) for n in node]
+            if not isinstance(node, M.MathNode):
+                return node
+            if isinstance(node, M.MathCall) and node.name == "symbol":
+                key = getattr(node.args[0], "text", "") if node.args else ""
+                item = self.terms.get("symbols", {}).get(key)
+                if not item:
+                    self.diag.error("未知公式符号：" + key)
+                    return M.MathText(text="?")
+                self.used_terms.add(("symbol", key))
+                return M.MathText(text=escape_latex(item["symbol"]))
+            return replace(node, **{f.name: resolve(getattr(node, f.name)) for f in fields(node)})
+        return math_to_latex(resolve(expr))
+
     def emit_equation(self, block: M.Equation, ctx: EmitContext) -> str:
         if block.math is None:
             return ""
-        body = math_to_latex(block.math)
+        body = self.render_math(block.math)
         if not body.strip():
             return ""
         label = ""
@@ -252,13 +302,25 @@ class LatexEmitter:
             info = self.registry.lookup(block.label)
             if info:
                 label = f"\n  \\label{{{info.latex}}}"
+        if not block.numbered:
+            return "\\begin{equation*}\n" + body + "\n\\end{equation*}"
+        if block.tag:
+            label = r"\tag{" + escape_latex(block.tag) + "}" + label
         if self.list_equations:
-            label += "\n  " + r"\addcontentsline{loe}{equation}{\protect\numberline{\theequation}}"
+            label += "\n  " + r"\addcontentsline{loe}{equation}{\protect\numberline{" + (escape_latex(block.tag) if block.tag else r"\theequation") + "}}"
         return "\\begin{equation}\n  " + body.replace("\n", "\n  ") + label + "\n\\end{equation}"
 
     def emit_figure(self, block: M.Figure, ctx: EmitContext) -> str:
-        lines = ["\\begin{figure}", "  \\centering"]
+        lines = ["\\begin{figure}[H]", "  \\centering"]
         if block.panels:
+            lines.append(r"  \captionsetup[subfigure]{skip=2.8bp}")
+            # Subcaption's built-in line box contributes 3.3 bp below the baseline.
+            lines.append(r"  \captionsetup{skip=2.7bp}")
+        if block.panels and (block.tracks or any(
+                p.colspan != 1 or p.rowspan != 1 or p.height or p.align != "center"
+                for p in block.panels)):
+            lines.extend(ext.panel_grid(block, self, ctx, escape_url))
+        elif block.panels:
             width = block.width or r"\linewidth"
             lines.extend([r"  \begin{minipage}{" + width + "}", r"    \raggedright"])
             gaps = ("-" + block.column_gap) * (block.columns - 1)
@@ -294,7 +356,12 @@ class LatexEmitter:
         if block.legend:
             legend = self.emit_inlines(block.legend, ctx).strip()
             if legend:
-                lines.append("  \\caption*{" + legend + "}")
+                width = block.width or r"\linewidth"
+                skip = "3.7bp" if block.panels else "2.5bp"
+                lines.extend([r"  \par\nointerlineskip\vspace{" + skip + "}",
+                              r"  \begin{minipage}[t]{" + width + "}",
+                              r"  \fontsize{10.5bp}{13.65bp}\selectfont\noindent " + legend,
+                              r"  \end{minipage}"])
         lines.append("\\end{figure}")
         return "\n".join(lines)
 
@@ -307,9 +374,6 @@ class LatexEmitter:
         setup = [
             r"  \edef\thuTableWidth{\the\dimexpr " + layout.width + r"\relax}",
             r"  \setlength{\tabcolsep}{" + layout.pad_x + "}",
-            r"  \renewcommand{\arraystretch}{1}",
-            r"  \setbox\strutbox=\hbox{\vrule width0pt height\dimexpr\ht\strutbox+"
-            + layout.pad_y + r"\relax depth\dimexpr\dp\strutbox+" + layout.pad_y + r"\relax}",
         ]
         if flexible:
             setup.append(r"  \renewcommand{\tabularxcolumn}[1]{m{#1}}")
@@ -350,12 +414,16 @@ class LatexEmitter:
         setup, begin, end = [], r"  \begin{tabular}{" + spec + "}", r"  \end{tabular}"
         if block.layout:
             setup, begin, end = self.table_spec(block.layout, aligns)
+        pad = block.layout.pad_y if block.layout else "3bp"
+        setup.insert(0, r"  \thuTableStyle{" + pad + "}")
         note_pairs = []
         for entry in block.note or []:
             text = self.emit_inlines(entry.text, ctx).strip()
             if text:
                 note_pairs.append((entry.marker, text))
-        lines = ["\\begin{table}", "  \\centering"]
+        # Keep the title's leading space inside the box, including at page tops.
+        lines = [r"\begingroup\intextsep=0pt", r"\begin{table}[H]", r"  \centering",
+                 r"  \vskip 10.8bp", r"  \captionsetup{skip=3.1bp}"]
         lines.extend(setup)
         if note_pairs:
             lines.append("  \\begin{threeparttable}")
@@ -384,6 +452,7 @@ class LatexEmitter:
                         anchor -= 1
                     if cidx < len(rows[anchor]):
                         rows[anchor][cidx].rowspan += 1
+        row_start = data_start = len(lines)
         for ridx, row in enumerate(rows):
             cells: list[str] = []
             for cell in row:
@@ -401,8 +470,15 @@ class LatexEmitter:
             if not cells:
                 continue
             lines.append("    " + " & ".join(cells) + " \\\\")
+            for after, start, finish in block.rules:
+                if ridx + 1 == after:
+                    lines.append(rf"    \cmidrule(lr){{{start}-{finish}}}")
             if block.header_rows and ridx + 1 == block.header_rows:
                 lines.append("    \\midrule")
+                data_start = len(lines)
+        if block.long:
+            return ext.long_table(block, self, setup, begin, end, caption, note_pairs,
+                                  lines[row_start:data_start], lines[data_start:], ncols)
         lines.append("    \\bottomrule")
         lines.append(end)
         if note_pairs:
@@ -430,14 +506,13 @@ class LatexEmitter:
                 lines.append("      \\end{tablenotes}")
                 lines.append("    \\endgroup")
             lines.append("  \\end{threeparttable}")
-        lines.append("\\end{table}")
+        lines.extend([r"\end{table}", r"\endgroup"])
         return "\n".join(lines)
 
     def emit_algorithm(self, block: M.Algorithm, ctx: EmitContext) -> str:
-        lines = ["\\begin{algorithm}", "  \\small"]
+        lines = [r"\begin{algorithm}", r"  \normalsize"]
         caption = self.emit_inlines(block.caption, ctx).strip()
-        if caption:
-            lines.append("  \\caption{" + caption + "}")
+        lines.append("  \\caption{" + caption + "}")
         if block.label:
             info = self.registry.lookup(block.label)
             if info:
@@ -463,7 +538,7 @@ class LatexEmitter:
             elif step.kind == "return":
                 lines.append(pad + "\\STATE \\RETURN " + content)
             elif step.kind == "comment":
-                lines.append(pad + "\\COMMENT{" + content + "}")
+                lines.append(pad + "\\STATE \\COMMENT{" + content + "}")
             elif step.kind == "while":
                 lines.append(pad + "\\WHILE{" + content + "}")
                 lines.extend(self.emit_algorithm_steps(step.then, ctx, indent + 1))
@@ -494,7 +569,7 @@ class LatexEmitter:
                 label = f"\n\\label{{{info.latex}}}"
         if env == "proof":
             return f"\\begin{{proof}}\n{body}\n\\end{{proof}}{label}"
-        return f"\\begin{{{env}}}{title}\n{body}\n\\end{{{env}}}{label}"
+        return f"\\begin{{{env}}}{title}{label}\n{body}\n\\end{{{env}}}"
 
     # ----------------------------------------------------------- inlines ----
     def emit_inlines(self, inlines: list[M.Inline], ctx: EmitContext) -> str:
@@ -551,6 +626,8 @@ class LatexEmitter:
         return "".join(out)
 
     def emit_inline(self, node: M.Inline, ctx: EmitContext) -> str:
+        if isinstance(node, M.Writing):
+            return ext.writing(node, self, ctx, escape_latex)
         if isinstance(node, M.Strong):
             return "\\textbf{" + self.emit_inlines(node.children, ctx) + "}"
         if isinstance(node, M.Emph):
@@ -558,11 +635,13 @@ class LatexEmitter:
         if isinstance(node, M.RawInline):
             return "\\texttt{" + escape_latex(node.text) + "}"
         if isinstance(node, M.MathInline):
-            return "$" + math_to_latex(node.math) + "$"
+            return "$" + self.render_math(node.math) + "$"
         if isinstance(node, M.Footnote):
             body = self.blocks_to_inline(node.content, ctx)
             return "\\footnote{" + body + "}"
         if isinstance(node, M.Link):
+            if not node.children:
+                return r"\url{" + escape_url(node.url) + "}"
             return "\\href{" + escape_url(node.url) + "}{" + \
                    self.emit_inlines(node.children, ctx) + "}"
         if isinstance(node, M.Super):
@@ -623,7 +702,7 @@ class LatexEmitter:
             if info.appendix:
                 return "附录~\\ref{" + info.latex + "}"
             return "第~\\ref{" + info.latex + "}~节"
-        return info.kind + "~\\ref{" + info.latex + "}"
+        return ext.NAMES.get(info.kind, info.kind) + "~\\ref{" + info.latex + "}"
 
 
 def _fallback_label(name: str) -> str:

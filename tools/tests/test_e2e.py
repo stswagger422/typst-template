@@ -59,7 +59,7 @@ class EndToEndTest(unittest.TestCase):
             source = Path(__file__).resolve().parents[2]
             for file in ("metadata.typ", "main.typ", "ref.bib"):
                 shutil.copy(source / file, root)
-            for folder in ("matter", "chapters", "images"):
+            for folder in ("matter", "chapters", "images", "data"):
                 shutil.copytree(source / folder, root / folder)
             path = root / "metadata.typ"
             settings = path.read_text(encoding="utf-8").replace('分隔符: "."', '分隔符: "-"')

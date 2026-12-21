@@ -27,6 +27,11 @@ class MathTest(unittest.TestCase):
     def test_frac(self):
         self.assertEqual(convert("frac(a,b)"), "\\frac{a}{b}")
 
+    def test_typst_fraction_structure(self):
+        self.assertEqual(convert("sqrt(k/m)"), r"\sqrt{\frac{k}{m}}")
+        self.assertEqual(convert("a + (x+y)/t^2"), r"a + \frac{x + y}{t^{2}}")
+        self.assertEqual(convert("k slash m"), "k / m")
+
     def test_sum(self):
         self.assertEqual(convert("sum_(i=1)^n x_i"), "\\sum_{i = 1}^{n} x_{i}")
 

@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import subprocess
 import sys
+from collections import defaultdict
 from pathlib import Path
 
 from . import __version__
@@ -15,7 +17,7 @@ from .assets import collect_images, copy_images, rewrite_figure_paths
 from .bib import write_normalized_bib
 from .compile import compile_project
 from .config import load_config
-from .emit_latex import EmitContext, LabelRegistry, LatexEmitter
+from .emit_latex import escape_latex, EmitContext, LabelRegistry, LatexEmitter
 from .emit_meta import (
     is_blind, value_plain, _truthy,
     emit_abstract, emit_acknowledgements, emit_appendix, emit_chapter,
@@ -23,6 +25,7 @@ from .emit_meta import (
     emit_thusetup,
 )
 from .errors import Diagnostics, Severity
+from .extensions import glossary, index_targets
 from .profile import load_profile
 from .report import write_report
 from .template_check import check_requirements, scan_template
@@ -34,6 +37,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="convert",
         description="把 Typst 论文转换为 thuthesis LaTeX（受控子集）",
     )
+    ap.add_argument("--version", action="version", version="%(prog)s " + __version__)
     ap.add_argument("--config", default=None,
                     help="配置文件路径（默认 tools/convert.toml）")
     ap.add_argument("--no-compile", action="store_true", help="只生成，不编译")
@@ -97,16 +101,16 @@ def main(argv: list[str] | None = None) -> int:
         diag.error("没有找到任何章节文件（main.typ 的 import 或 chapters/*.typ）")
 
     metadata_text = cfg.metadata_typ.read_text(encoding="utf-8")
-    settings, other = tp.parse_metadata(metadata_text, cfg.metadata_typ.name, diag)
+    settings, other = tp.parse_metadata(metadata_text, cfg.metadata_typ.name, diag, cfg.typst_root)
 
     appendix_source = cfg.metadata_typ
     # Only explicit, single-line matter imports are part of the source subset.
     for rel, names in re.findall(r'(?m)^[ \t]*#import[ \t]+"(matter/[\w-]+\.typ)"[ \t]*:[ \t]*([^\n]+)', main_text):
-        source = cfg.main_typ.parent / rel
-        if not source.is_file():
+        matter_path = cfg.main_typ.parent / rel
+        if not matter_path.is_file():
             diag.error(f"找不到前后置材料：{rel}")
             continue
-        _, contents = tp.parse_metadata(source.read_text(encoding="utf-8"), rel, diag)
+        _, contents = tp.parse_metadata(matter_path.read_text(encoding="utf-8"), rel, diag, cfg.typst_root)
         for name in names.split("//")[0].split(","):
             name = name.strip()
             if name not in contents:
@@ -114,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
                 continue
             other[name] = contents[name]
             if name == "附录":
-                appendix_source = source
+                appendix_source = matter_path
 
     if is_blind(settings):
         other = {k: v for k, v in other.items() if k in ("摘要", "摘要_英", "符号和缩略语", "附录")}
@@ -129,7 +133,7 @@ def main(argv: list[str] | None = None) -> int:
         if not path.exists():
             diag.error(f"章节文件不存在：{path}")
             continue
-        blocks = tp.parse_chapter(path.read_text(encoding="utf-8"), rel, diag)
+        blocks = tp.parse_chapter(path.read_text(encoding="utf-8"), rel, diag, cfg.typst_root)
         chapters.append((path, blocks))
 
     # ---------------------------------------------------------- 文献
@@ -167,6 +171,16 @@ def main(argv: list[str] | None = None) -> int:
         registry.collect(appendix_content.blocks, "appendix", appendix=True)
 
     emitter = LatexEmitter(registry, diag, bib_keys)
+    emitter.mode = "定稿" if is_blind(settings) else value_plain(settings.get("写作模式")) or "定稿"
+    emitter.per_chapter = value_plain(settings.get("缩略语展开")) == "每章"
+    terms_file = cfg.typst_root / "matter/terms.json"
+    if terms_file.is_file():
+        emitter.terms = json.loads(terms_file.read_text(encoding="utf-8-sig"))
+    counts = defaultdict(int)
+    for _, blocks in chapters:
+        index_targets(blocks, emitter.positions, counts)
+    if appendix_content:
+        index_targets(appendix_content.blocks, emitter.positions, defaultdict(int, {1: 1000000}))
     emitter.list_equations = _truthy(settings.get("公式清单"), False)
     emitter.inline_citations = value_plain(settings.get("引用样式")) == "行内"
 
@@ -180,16 +194,24 @@ def main(argv: list[str] | None = None) -> int:
     if not is_blind(settings):
         outputs["committee"] = emit_committee(settings, profile)
 
+    chapter_outputs: list[str] = []
+    for idx, (path, blocks) in enumerate(chapters, start=1):
+        name = f"chap{idx:02d}.tex"
+        chapter_outputs.append(name)
+        rel = path.relative_to(cfg.typst_root).as_posix()
+        ctx = EmitContext(chapter_key=rel, bib_keys=bib_keys)
+        outputs[name] = emit_chapter(rel, blocks, emitter, ctx)
+
     den = emit_denotation(other, profile, emitter, ctx_meta)
     if den:
         outputs["denotation"] = den
-    ack = emit_acknowledgements(other, emitter, ctx_meta)
-    if ack:
-        outputs["acknowledgements"] = ack
     app = emit_appendix(other, emitter,
                         EmitContext(chapter_key="appendix", appendix=True, bib_keys=bib_keys))
     if app:
         outputs["appendix"] = app
+    ack = emit_acknowledgements(other, emitter, ctx_meta)
+    if ack:
+        outputs["acknowledgements"] = ack
     res = emit_resume(other, emitter, ctx_meta)
     if res:
         outputs["resume"] = res
@@ -204,13 +226,12 @@ def main(argv: list[str] | None = None) -> int:
     if resolution:
         outputs["resolution"] = resolution
 
-    chapter_outputs: list[str] = []
-    for idx, (path, blocks) in enumerate(chapters, start=1):
-        name = f"chap{idx:02d}.tex"
-        chapter_outputs.append(name)
-        rel = path.relative_to(cfg.typst_root).as_posix()
-        ctx = EmitContext(chapter_key=rel, bib_keys=bib_keys)
-        outputs[name] = emit_chapter(rel, blocks, emitter, ctx)
+    if emitter.edits:
+        outputs["edits"] = "\n".join([r"\chapter*{待办与修订汇总}\markboth{待办与修订汇总}{待办与修订汇总}", *emitter.edits])
+    if emitter.used_terms:
+        end = r"\end{denotation}"
+        den = outputs.get("denotation", "\\begin{denotation}[3cm]\n" + end)
+        outputs["denotation"] = den.replace(end, glossary(emitter, escape_latex) + "\n" + end)
 
     available = set(outputs.keys())
     bib_stem = Path(cfg.out_bib_target).with_suffix("").as_posix()

@@ -105,19 +105,21 @@ profile = "thuthesis_profile.toml"
 | `#algorithm(...)` | `algorithm` + `algorithmic` |
 | `#theorem[...]` 等 | thuthesis 已定义的定理环境 |
 
+正文中的 HTTP 和 HTTPS 网址会转为可点击的 LaTeX 链接。网址以中文句号等标点或空白结束；链接文字需要单独指定时可用 Typst 的 `#link`。普通图片和表格在源文出现处排版，当前页面空间不足时整体移到下一页。表格需要拆页时使用 `long: true`。
+
 ### 三线表列宽
 
 `#biaoge` 与 `#three_line_table` 支持 `columns`、`align`、`width`、`column-gutter` 和 `inset`。示例见[使用手册](../MANUAL.md#64-表格)。转换时请使用字面量，长度单位支持 pt、em、mm、cm 和 in。整体宽度也支持百分比。列宽另支持 auto、百分比和 fr。内边距可用单个长度或 `(x: 4pt, y: 3pt)`。
 
 - 固定列和百分比列使用 array 的 m 列，按列宽扣除左右内边距。百分比基准为整表宽度减去所有列间距。
 - 含 fr 或只给了整体宽度时自动使用 tabularx。按比例分配的 X 列会补偿内边距，表注沿用 threeparttable。自动列的实际宽度随两端字体和断行而变化。
-- 以上参数用于模板三线表。原生 `#figure(table(...))` 仍按原有方式转换。LaTeX 转换器生成普通浮动表，不自动转换为跨页 longtable；超长表格请检查输出分页。
+- 以上参数用于模板三线表。原生 `#figure(table(...))` 仍按原有方式转换。普通表默认是浮动表。`long: true` 使用 longtable，含 fr 时使用 xltabular。`header-rows`、`header-lines` 分别对应重复表头和 cmidrule。
 
 ### 组合图
 
 `#tupian(body: ((image: "images/waveform.png", caption: [时域], label: <wave>), (image: "images/spectrum.png", caption: [频域], label: <freq>)), columns: 2, caption: [信号], label: <signal>)` 转换为一个 figure 下的多个 subfigure。ThuThesis 7.7.1 已加载 subcaption。总图和子图均可使用 `@` 引用，插图清单只列总图。
 
-外层 width 是组合图宽度，内层 width 是图片占列宽的比例。支持 columns、column-gutter、row-gutter 和总图 legend。列数用正整数，宽度可用百分数，间距建议用 pt 或 mm。路径和分图题请直接写在数组内，不使用循环或变量动态生成。完整示例见 [chapter1.typ](../chapters/chapter1.typ)。
+外层 width 是组合图宽度，内层 width 是图片占列宽的比例。支持 columns、column-gutter、row-gutter 和总图 legend。列数用正整数，或用列宽数组（如 `(2fr, 1fr)`）配合 colspan、rowspan、height、fit、align 生成非规则布局。宽度可用百分数，间距建议用 pt 或 mm。路径和分图题请直接写在数组内，不使用循环或变量动态生成。完整示例见 [chapter1.typ](../chapters/chapter1.typ)。
 
 ### 交叉引用的写法
 
@@ -131,7 +133,7 @@ Typst 模板的 `show ref` 会自动加“图/表/式/第x节”前缀，转换�
 
 ### 算法
 
-Typst 模板里新增了 `algorithm`（以及 `theorem` 等）辅助函数，调用形式就是转换器的契约：
+Typst 使用 `@preview/algorithmic:1.0.7`，保留 `#algorithm` 入口。`while`、`if`、`else`、`for`、`return` 是 Typst 关键字，作为字典键时请加双引号。
 
 ```typst
 #algorithm(
@@ -141,12 +143,12 @@ Typst 模板里新增了 `algorithm`（以及 `theorem` 等）辅助函数，调
   output: [输出 $y$],
   steps: (
     [初始化 $y = 0$],
-    (while: [$x > 0$], do: (
+    ("while": [$x > 0$], do: (
       [更新 $y = y + x$],
       [更新 $x = x - 1$],
     )),
-    (if: [$y > 10$], then: ([记录警告],), else: ([继续],)),
-    (return: [$y$]),
+    ("if": [$y > 10$], then: ([记录警告],), "else": ([继续],)),
+    ("return": [$y$]),
   ),
 )
 ```
@@ -170,6 +172,10 @@ thuthesis.cls 在 `amsthm` 加载时会定义这些环境；`thusetup.tex` 已�
 
 ### 数学公式
 
+- Typst 的 `k/m` 转成上下分式，`sqrt(k/m)` 转为 `\sqrt{\frac{k}{m}}`。需要斜线时用 `k slash m`。
+- 独立公式前不再生成空段。相邻行间公式采用单倍行框，段前段后各 6 磅。高分式、矩阵等按实际高度扩展。
+- 普通表、长表及带伸缩列的长表统一采用 11 磅字。样张单倍行框约 15.6 磅，上下默认各留 3 磅。
+
 支持的常用构造：
 
 - 上下标：`x_1^2`、`x_(i+1)`、`sum_(i=1)^n`
@@ -191,6 +197,14 @@ thuthesis.cls 在 `amsthm` 加载时会定义这些环境；`thusetup.tex` 已�
 `简历和成果` 里的成果列表可以写成 Typst 的 `+` 列表，也可以写成
 `1. ...`、`1、...` 这样的编号段落；转换器都会生成 thuthesis 的
 `achievements` 环境（`\item`）。
+
+## 写作组件及外部数据
+
+- `#equation` 的 numbered 和 tag 分别使用 equation* 和 tag。`#refs` 按标签顺序合并连续引用。定理、引理、命题和算法的标签位于环境内部。
+- `#datatable` 在转换时读取 CSV 或 XLSX，写入静态表格。XLSX 依赖 openpyxl，更新数据后重新运行转换。`#landscape` 使用 pdflscape。
+- `#symbol`、`#abbr` 从 matter/terms.json 读取；数学模式中可用 `symbol("mass")`。`#qty` 使用 siunitx。数学快捷命令的映射见 [math_convert.py](typ2thu/math_convert.py)。
+- `#todo`、`#added`、`#deleted`、`#replaced` 以 metadata.typ 的写作模式为准。草稿、修订版另生成 edits.tex；定稿不导入。使用独立输出目录隔离盲审稿。
+- 普通示例见 [research.typ](../chapters/research.typ)，扩展示例见 [workbench.typ](../chapters/workbench.typ)。从项目根目录运行 `rtk proxy python -m pip install openpyxl pymupdf` 安装工作簿和成品检查依赖。
 
 ## 不支持、会明确报错的写法
 
@@ -230,7 +244,7 @@ thuthesis.cls 在 `amsthm` 加载时会定义这些环境；`thusetup.tex` 已�
 
 - 主导师、副导师、联合导师分别对应 supervisor、associate-supervisor、co-supervisor。密级与年限对应 secret-level 和 secret-year。盲审过滤姓名、书脊、名单和评语。
 - `#subequations` 转换为 amsmath 子公式组，手动换行的数学式使用 aligned。`公式清单` 由编号公式写入 loe。附录图表和公式默认排除，显式开启 `附录图表入清单` 后恢复。
-- 三类分隔符分别映射到 figure、table、equation 的 number-separator。数学风格采用 ThuThesis 的 GB、ISO 或 TeX。Latin Modern Math 与 New Computer Modern Math 对应 lm、newcm。Cambria Math 在 Typst 使用，LaTeX 采用 thusetup.tex 所选的数学字体。
+- 三类分隔符分别映射到 figure、table、equation 的 number-separator。数学风格采用 ThuThesis 的 GB、ISO 或 TeX。Latin Modern Math 与 New Computer Modern Math 对应 lm、newcm。默认两端使用 Cambria Math。生成的 thusetup-typst.tex 在加载用户设置后选择数学字体。若 XeLaTeX 无法找到 Cambria Math，会在日志中提示并沿用原数学字体，提交前请核对。
 - `#inlinecite` 与 `#supercite` 可覆盖数字引用样式。附录 `#apprefs` 逐条生成独立文献，标签和编号按所在附录组织，无需额外 BibTeX 编译。
 - 评语依次生成为具名 comments 环境。简历中的各类成果使用 achievements，编号跨类别连续。
 - 编译驱动记录每次 XeLaTeX 和 BibTeX 的退出码。即使生成了 PDF，存在失败轮次也会报告失败。

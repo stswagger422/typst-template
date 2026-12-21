@@ -21,6 +21,8 @@ def collect_images(blocks: list[M.Block]) -> list[tuple[str, int | None]]:
         elif isinstance(block, (M.BulletList, M.EnumList)):
             for item in block.items:
                 out.extend(collect_images(item.blocks))
+        elif isinstance(block, M.Landscape):
+            out.extend(collect_images(block.blocks))
         elif isinstance(block, M.Theorem):
             out.extend(collect_images(block.content))
     return out
@@ -84,5 +86,7 @@ def rewrite_figure_paths(blocks: list[M.Block], mapping: dict[str, str]) -> None
         elif isinstance(block, (M.BulletList, M.EnumList)):
             for item in block.items:
                 rewrite_figure_paths(item.blocks, mapping)
+        elif isinstance(block, M.Landscape):
+            rewrite_figure_paths(block.blocks, mapping)
         elif isinstance(block, M.Theorem):
             rewrite_figure_paths(block.content, mapping)

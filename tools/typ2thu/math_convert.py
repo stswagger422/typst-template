@@ -184,6 +184,7 @@ ACCENTS = {
 }
 
 FUNCS = {
+    "symbol", "matbold", "vecbold", "diff", "deriv", "pderiv", "trans", "inv", "diag", "real", "imag",
     "frac", "sqrt", "root", "binom", "cases", "mat", "vec", "lr",
     "abs", "norm", "floor", "ceil", "round", "attach", "script",
     *ACCENTS.keys(), "bold", "italic", "upright", "op", "text",
@@ -277,6 +278,19 @@ class MathParser:
             if atom is None:
                 continue
             atom = self.parse_scripts(atom)
+            # Typst's / binds the adjacent scripted atoms. Parentheses group
+            # the numerator or denominator without printing delimiters.
+            while self.peek().kind == "op" and self.peek().text == "/":
+                slash = self.next()
+                if self.peek().kind in stops or self.peek().kind == "end":
+                    self.error("分式缺少分母", slash)
+                    break
+                denominator = self.parse_scripts(self.parse_atom())
+                if isinstance(atom, M.MathDelimited) and atom.open == "(":
+                    atom = atom.body
+                if isinstance(denominator, M.MathDelimited) and denominator.open == "(":
+                    denominator = denominator.body
+                atom = M.MathFrac(numerator=atom, denominator=denominator, line=self.line(slash))
             items.append(atom)
         if len(items) == 1:
             return items[0]
@@ -449,7 +463,7 @@ class MathParser:
             self.expect("rparen")
             acc_name = acc.text if acc.kind == "ident" else "hat"
             return M.MathCall(name=acc_name, args=[body], line=self.line(tok))
-        if name in ("bold", "italic", "upright", "op", "text",
+        if name in ("symbol", "matbold", "vecbold", "diff", "deriv", "pderiv", "trans", "inv", "diag", "real", "imag", "bold", "italic", "upright", "op", "text",
                     "cal", "bb", "frak", "sans", "mono", "bm"):
             args = self.parse_simple_args()
             return M.MathCall(name=name, args=args, line=self.line(tok))
@@ -609,6 +623,17 @@ def emit_sequence(items: list[M.MathNode]) -> str:
 def emit_call(node: M.MathCall) -> str:
     n = node.name
     args = node.args
+    if n in ("deriv", "pderiv") and len(args) == 2:
+        op = r"\mathrm{d}" if n == "deriv" else r"\partial "
+        return r"\frac{" + op + to_latex(args[0]) + "}{" + op + to_latex(args[1]) + "}"
+    shortcuts = {"matbold": r"\mathbf", "vecbold": r"\boldsymbol", "diff": r"\mathrm{d}",
+                 "trans": "", "inv": "", "real": r"\operatorname{Re}", "imag": r"\operatorname{Im}",
+                 "diag": r"\operatorname{diag}"}
+    if n in shortcuts and args:
+        body = ", ".join(to_latex(arg) for arg in args)
+        if n in ("real", "imag", "diag"):
+            body = "(" + body + ")"
+        return shortcuts[n] + "{" + body + "}" + {"trans": r"^{\mathrm{T}}", "inv": "^{-1}"}.get(n, "")
     if n == "binom" and len(args) == 2:
         return "\\binom{" + to_latex(args[0]) + "}{" + to_latex(args[1]) + "}"
     if n in ACCENTS and args:

@@ -1,4 +1,4 @@
-# 清华大学 Typst 学位论文模板 使用说明
+# 清华大学 Typst 学位论文模板快速入门
 
 ## 1. 项目结构
 本模板基于 `uo-Tsinghua-Thesis-Typst-Template` 进行了模块化改进，并参照 202605 版《研究生学位论文写作指南》。主要文件/目录：
@@ -10,8 +10,8 @@
 - `intro`: 正文示例。
 - `_common`: 导入章节的公共模块，方便各个章节单独预览。
 - `ref.bib`: 参考文献库。
-- `MAPPING`: 指南$\rightarrow$模板，映射说明文件。
-- `image/`: 图片保存路径。
+- `MAPPING`: 指南与模板，映射说明文件。
+- `images/`: 图片保存路径。
 
 ## 2. 快速开始
 1. 配置信息与摘要：打开 `metadata.typ`，在 `settings` 中填入论文题目、作者等信息，在 `matter/abstract.typ` 中编写中英文摘要，在 `matter/acknowledgements.typ` 中编写致谢。

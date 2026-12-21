@@ -7,7 +7,8 @@ from .errors import Diagnostics
 
 class Source:
     def __init__(self, text: str, filename: str, diagnostics: Diagnostics,
-                 line_offset: int = 0):
+                 line_offset: int = 0, root=None):
+        self.root = root
         self.text = text
         self.filename = filename
         self.diagnostics = diagnostics

@@ -1,5 +1,6 @@
 """Inspect rendered Typst thesis pages. Requires PyMuPDF."""
 import argparse
+import collections
 import re
 from pathlib import Path
 from statistics import median
@@ -33,8 +34,25 @@ def baselines(row, size):
     return sorted({round(s["origin"][1], 2) for s in row if abs(s["size"] - size) < .05})
 
 
-def check_fixed_pages(pages, contents, starts, facts, issues):
+def check_fixed_pages(doc, pages, contents, starts, facts, issues):
     title = baselines(pages[0], 26)
+    def title_bounds(index, size, margin, fonts, name):
+        # Ignore trailing spaces encoded by the PDF writer at wrapped title lines.
+        text = [s for b in doc[index].get_text("rawdict")["blocks"] for line in b.get("lines", [])
+                for s in line["spans"] if abs(s["size"] - size) < .1]
+        for y in baselines(text, size):
+            runs = [s for s in text if abs(s["origin"][1] - y) < .05]
+            glyphs = [c for s in runs for c in s["chars"] if c["c"].strip()]
+            if not glyphs:
+                continue
+            left, right = min(c["bbox"][0] for c in glyphs), max(c["bbox"][2] for c in glyphs)
+            if abs((left + right) / 2 - 10.5 * CM) > 2:
+                issues.append(name + "题名未居中")
+            if min(left, 21*CM-right) < margin*CM-1:
+                issues.append(name + "题名超出横向页边距")
+        if any(not any(f in s["font"] for f in fonts) for s in text):
+            issues.append(name + "题名字体不符合要求")
+    title_bounds(0, 26, 4, ("SimHei", "Arial"), "中文")
     if not 1 <= len(title) <= 2:
         issues.append("未识别一至两行 26 pt 中文题名")
     else:
@@ -49,6 +67,7 @@ def check_fixed_pages(pages, contents, starts, facts, issues):
     if en is None or not baselines(pages[en], 20):
         issues.append("未识别英文封面或 20 pt 英文题名")
     else:
+        title_bounds(en, 20, 3.6, ("Arial-Bold",), "英文")
         title = baselines(pages[en], 20)
         facts.append(f"英文题名 {len(title)} 行，首行基线 {title[0]:.1f} pt")
         if abs(title[0]-179) > 1 or any(abs(b-a-31.1) > .3 for a,b in zip(title, title[1:])):
@@ -95,7 +114,7 @@ def check_captions_and_citations(doc, pages, first, end, facts, issues):
                 figures += 1
                 # Only a standalone image directly above the caption has a measurable gap.
                 bottoms = [image["bbox"][3] for image in doc[i].get_image_info() if image["bbox"][3] < y]
-                if bottoms and not any(max(bottoms) < n < y for n in lines):
+                if len(bottoms) == 1 and not any(max(bottoms) < n < y for n in lines):
                     gap = y - 11*.8 - max(bottoms)
                     if abs(gap-6) > .5:
                         issues.append(f"第 {i+1} 页单图与图题间距约 {gap:.1f} pt，应为 6 pt")
@@ -109,21 +128,148 @@ def check_captions_and_citations(doc, pages, first, end, facts, issues):
     facts.append(f"正文识别 {figures} 个图题、{tables} 个表题（含续表）、{citations} 处方括号数字序号")
 
 
+def check_typesetting(doc, pages, headings, first, body, refs, facts, issues):
+    """Check actual glyph runs and geometry independently of template settings."""
+    def centered(runs, width):
+        left = min(x["bbox"][0] for x in runs)
+        right = max(x["bbox"][2] for x in runs)
+        return abs((left + right - width) / 2) <= 1
+
+    def correct_fonts(runs, chinese, western):
+        for run in runs:
+            value, font = run["text"], run["font"]
+            if re.search("[一-龥]", value) and chinese not in font:
+                return False
+            if re.search("[A-Za-z0-9]", value) and western not in font:
+                return False
+        return True
+
+    def lines_of(runs):
+        lines = {}
+        for span in runs:
+            lines.setdefault(round(span["origin"][1], 1), []).append(span)
+        return sorted(lines.items())
+
+    titles = {i: title for title, i in headings}
+    measured = collections.Counter()
+    expected = ""
+    toc = dict(headings).get("目录", body)
+    for i, row in enumerate(pages):
+        page = doc[i]
+        w, h = page.rect.width, page.rect.height
+        def flag(message):
+            issues.append(f"第 {i+1} 页{message}")
+
+        if i < first:
+            if any(s["origin"][1] > h-75 and compact(s["text"]).isdigit() for s in row):
+                flag("摘要之前不应显示页码")
+            continue
+        if i in titles:
+            expected = titles[i]
+        if not row:
+            continue
+        head = [s for s in row if s["origin"][1] < 80]
+        foot = [s for s in row if s["origin"][1] > h-75]
+        content = [s for s in row if 80 <= s["origin"][1] <= h-75]
+        if not content and not page.get_images() and len(page.get_drawings()) <= 1:
+            flag("疑似空白背页残留篇眉或页码")
+        if head:
+            measured["篇眉"] += 1
+            heading = compact("".join(s["text"] for s in head))
+            if expected and not heading.endswith(expected):
+                flag("篇眉与目录中的章标题不一致")
+            if not centered(head, w) or not correct_fonts(head, "SimSun", "TimesNewRoman") or any(
+                    abs(x["size"]-10.5) > .1 for x in head):
+                flag("篇眉应居中，五号宋体及 Times New Roman")
+            if not any(abs(d["rect"].x0-3*CM) <= 1 and abs(d["rect"].x1-w+3*CM) <= 1
+                       and d["rect"].y1 < 85 for d in page.get_drawings()):
+                flag("篇眉横线与左右 3 cm 版心边界不符")
+        if foot and (not centered(foot,w) or any("TimesNewRoman" not in x["font"]
+                    or abs(x["size"]-10.5) > .1 for x in foot)):
+            flag("页码应使用五号 Times New Roman 并居中")
+        if i in titles:
+            measured["章级标题"] += 1
+            title = [s for s in content if s["origin"][1] < 145 and abs(s["size"]-16)<.1]
+            if not title or not correct_fonts(title,"SimHei","Arial") or not centered(title,w):
+                flag("章级标题应居中，使用 16 pt 黑体及 Arial")
+        math_fonts = {s["font"] for s in content if "math" in s["font"].lower()}
+        if any("CambriaMath" not in font for font in math_fonts):
+            flag("数学字体不符合 Cambria Math 或 Times New Roman 要求")
+        lines = lines_of(content)
+        for index, (y, line) in enumerate(lines):
+            text = compact("".join(s["text"] for s in line))
+            left = line[0]["origin"][0]
+            # Only identify numbered section headings at the body left margin.
+            match = re.match(r"^(\d+(?:\.\d+){1,3})(?![\d.])",text)
+            if (body <= i < refs and match and abs(left-3*CM)<1
+                    and "Arial" in line[0]["font"]):
+                level = match[1].count(".")
+                size = (14,13,12)[level-1]
+                measured["节标题"] += 1
+                if abs(line[0]["size"]-size) > .1 or not correct_fonts(line,"SimHei","Arial"):
+                    flag(f"节标题 {match[1]} 应使用 {size} pt 黑体及 Arial")
+                if index+1 < len(lines):
+                    ny, following = lines[index+1]
+                    # Exclude other headings, displays, lists and continued titles.
+                    if (abs(following[0]["origin"][0]-3*CM-24)<1 and
+                            following[0]["font"] == "SimSun" and abs(following[0]["size"]-12)<.1
+                            and len(compact(following[0]["text"])) >= 3 and abs(ny-y-26) > .6):
+                        flag(f"节标题 {match[1]} 至普通正文首行基线距为 {ny-y:.1f} pt，应为 26 pt")
+            if (i >= body and line[-1]["bbox"][2] > w-3*CM-18 and
+                    re.search(r"（[^（）]+）$", text) and line[-1]["text"].strip() == "）"
+                    and any("Math" in s["font"] for s in line)):
+                measured["式号"] += 1
+                if abs(line[-1]["bbox"][2] - (w-3*CM)) > 1:
+                    flag("行间公式编号未对齐版心右缘")
+                if abs(line[-1]["size"]-12) > .1:
+                    flag("公式编号字号应为 12 pt")
+            if first <= i < body and "关键词" not in text and "Keywords" not in text and i < toc:
+                for run in line:
+                    if len(compact(run["text"])) >= 5 and abs(run["size"]-16)>.1 and (
+                            abs(run["size"]-12)>.1 or not correct_fonts([run],"SimSun","TimesNewRoman")):
+                        flag("摘要正文应使用 12 pt 宋体及 Times New Roman")
+                        break
+    facts.append("逐页核对 " + "、".join(f"{key} {n} 处" for key,n in measured.items()))
+
+
+def check_references(pages, headings, start, facts, issues):
+    end = min((page for _,page in headings if page > start), default=len(pages))
+    entries = 0
+    for i in range(start,end):
+        row = [s for s in pages[i] if 85 <= s["origin"][1] <= 760]
+        for pos,s in enumerate(row):
+            if not re.fullmatch(r"\[\d+\]", compact(s["text"])) or pos+1 == len(row):
+                continue
+            entries += 1
+            following = row[pos+1]
+            if abs(s["origin"][1] - following["origin"][1]) > 1:
+                issues.append(f"第 {i+1} 页文献 {s['text']} 序号与首行不齐")
+            indent = following["origin"][0]-s["origin"][0]
+            if min(abs(indent-CM),abs(indent-21))>.3:
+                issues.append(f"第 {i+1} 页文献 {s['text']} 悬挂缩进应为 1 cm 或两个五号汉字符")
+            if abs(following["size"]-10.5)>.1:
+                issues.append(f"第 {i+1} 页文献 {s['text']} 应使用 10.5 pt")
+            if entries==1:
+                facts.append(f"首条文献悬挂缩进 {indent:.2f} pt")
+    if entries:
+        facts.append(f"核对顺序编码制参考文献 {entries} 条的首行字号和悬挂缩进")
+
+
 def inspect(doc, printing=False):
     issues, facts = [], []
     pages = [spans(page) for page in doc]
     height = doc[0].rect.height
-    contents = [compact("".join(s["text"] for s in row if 80 < s["origin"][1] < height - 75))
-                for row in pages]
+    contents = [compact("".join(s["text"] for s in row if 80 < s["origin"][1] < doc[i].rect.height - 75))
+                for i, row in enumerate(pages)]
     headings = [(compact(title), number - 1) for level, title, number in doc.get_toc() if level == 1]
     starts = dict(headings)
     for i, page in enumerate(doc):
-        if abs(page.rect.width - 21 * CM) > 1 or abs(page.rect.height - 29.7 * CM) > 1:
+        if abs(min(page.rect.width, page.rect.height) - 21 * CM) > 1 or abs(max(page.rect.width, page.rect.height) - 29.7 * CM) > 1:
             issues.append(f"第 {i+1} 页不是 A4")
     facts.append(f"检查 {len(pages)} 页，按 PDF 物理页定位")
     if not {"摘要", "Abstract"} <= starts.keys():
         return facts, issues + ["未定位中英文摘要书签，请检查是否为本模板生成的完整 PDF"]
-    check_fixed_pages(pages, contents, starts, facts, issues)
+    check_fixed_pages(doc, pages, contents, starts, facts, issues)
     zh, en = starts["摘要"], starts["Abstract"]
     toc = next((i for i in range(en + 1, len(pages)) if contents[i].startswith("目录")), None)
     if toc is None:
@@ -177,6 +323,7 @@ def inspect(doc, printing=False):
         if zh % 2 or body % 2:
             issues.append("打印版中文摘要和正文均应从右页开始")
     for i, row in enumerate(pages[zh:], zh):
+        height = doc[i].rect.height
         if not row:
             continue
         if any(s["origin"][1] > height or s["origin"][1] < 0 or
@@ -200,7 +347,8 @@ def inspect(doc, printing=False):
     check_captions_and_citations(doc, pages, body, refs, facts, issues)
     fonts = set()
     gaps = []
-    for row in pages[body:refs]:
+    for i, row in enumerate(pages[body:refs], body):
+        height = doc[i].rect.height
         lines = set()
         for s in row:
             if 84 < s["origin"][1] < height-84 and len(compact(s["text"])) >= 5 and abs(s["size"]-12) < .1:
@@ -217,19 +365,17 @@ def inspect(doc, printing=False):
             issues.append("正文样本行距偏离 20 pt")
     else:
         issues.append("正文样本不足，无法测量行距")
+    check_typesetting(doc, pages, headings, zh, body, refs, facts, issues)
     if refs < len(doc):
-        row = pages[refs]
-        num = next((i for i,s in enumerate(row) if compact(s["text"]) == "[1]"), None)
-        if num is not None and num + 1 < len(row):
-            indent = row[num+1]["origin"][0] - row[num]["origin"][0]
-            facts.append(f"首条文献悬挂缩进 {indent:.2f} pt")
-            if min(abs(indent-CM), abs(indent-21)) > .3:
-                issues.append("首条文献悬挂缩进应为 1 cm 或两个五号汉字符")
+        check_references(pages, headings, refs, facts, issues)
+    issues = list(dict.fromkeys(issues))
     return facts, issues
 
 
 def main():
+    from typ2thu import __version__
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--version", action="version", version="%(prog)s " + __version__)
     parser.add_argument("pdf", nargs="?", type=Path, default=ROOT / "main.pdf")
     parser.add_argument("--print", dest="printing", action="store_true", help="检查打印版空白背页和右页起始")
     parser.add_argument("--report", type=Path)

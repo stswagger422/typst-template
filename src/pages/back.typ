@@ -38,7 +38,10 @@
       set align(left)
       set text(字号.四号, font: 字体.黑体, weight: "medium")
       v(24pt)
-      it.body
+      let parts = it.body.at("children", default: (it.body,))
+      if parts.all(part => part.has("text")) {
+        parts.map(part => part.text).join().replace(regex("[:：]+$"), "") + "："
+      } else { it.body }
     }
     let results = counter("thu-results")
     results.update(0)
